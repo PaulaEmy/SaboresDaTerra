@@ -215,6 +215,7 @@ export async function getCurrentUser() {
   if (!response.ok) throw new Error(result.error ?? 'Não foi possível validar sua sessão.');
   const user = result.user as AuthUser;
   await storeCachedUser(user);
+  if (typeof result.token === 'string') await storeToken(result.token);
   return user;
 }
 
@@ -589,4 +590,55 @@ export async function reportRecipe(input: {
 
 export function getRecipeMediaUrl(path: string) {
   return `${API_URL}${path}`;
+}
+
+export type TestedRecipe = { recipeId: string; testedAt: string; satisfied: boolean };
+export type KitchenState = {
+  testedRecipes: TestedRecipe[];
+  wishlistRecipeIds: string[];
+  privateNotes: { recipeId: string; note: string }[];
+};
+
+export async function getKitchenState() {
+  const response = await authenticatedFetch('/api/me/kitchen');
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível carregar sua cozinha pessoal.');
+  return result as KitchenState;
+}
+
+export async function saveTestedRecipe(recipeId: string, testedAt: string, satisfied: boolean) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/tested`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ testedAt, satisfied }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível registrar o teste.');
+  return result as TestedRecipe;
+}
+
+export async function removeTestedRecipe(recipeId: string) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/tested`, { method: 'DELETE' });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? 'Não foi possível remover o registro.');
+  }
+}
+
+export async function setRecipeWishlist(recipeId: string, wished: boolean) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/wishlist`, { method: wished ? 'PUT' : 'DELETE' });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível atualizar a lista de desejos.');
+  return result as { recipeId: string; wished: boolean };
+}
+
+export async function savePrivateRecipeNote(recipeId: string, note: string) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/private-note`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível salvar a nota privada.');
+  return result as { recipeId: string; note: string };
 }

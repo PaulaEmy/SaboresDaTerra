@@ -164,3 +164,35 @@ CREATE TABLE IF NOT EXISTS user_preferred_tags (
   PRIMARY KEY (user_id, tag),
   CONSTRAINT fk_user_preferred_tags_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS recipe_test_results (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  tested_at DATE NOT NULL,
+  satisfied BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_test_results_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_test_results_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_recipe_test_results_user (user_id, tested_at)
+);
+
+CREATE TABLE IF NOT EXISTS recipe_wishlist (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_wishlist_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_wishlist_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_recipe_wishlist_user (user_id, created_at)
+);
+
+CREATE TABLE IF NOT EXISTS recipe_private_notes (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  note VARCHAR(2000) NOT NULL DEFAULT '',
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_private_notes_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_private_notes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);

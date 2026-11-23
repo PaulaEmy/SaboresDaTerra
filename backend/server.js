@@ -260,7 +260,7 @@ app.post('/api/auth/login', authRateLimit, async (request, response, next) => {
     }
 
     const user = { id: users[0].id, name: users[0].name, email: users[0].email };
-    const token = jwt.sign(user, process.env.JWT_SECRET, { expiresIn: '1d', issuer: 'sabores-da-terra-api' });
+    const token = jwt.sign(user, process.env.JWT_SECRET, { expiresIn: '8h', issuer: 'sabores-da-terra-api' });
     return response.json({ token, user });
   } catch (error) {
     return next(error);
@@ -306,7 +306,15 @@ app.get('/api/auth/me', async (request, response) => {
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
   try {
     const user = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'sabores-da-terra-api' });
-    return response.json({ user: { id: user.id, name: user.name, email: user.email } });
+    const renewedToken = jwt.sign(
+      { id: user.id, name: user.name, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: '8h', issuer: 'sabores-da-terra-api' },
+    );
+    return response.json({
+      user: { id: user.id, name: user.name, email: user.email },
+      token: renewedToken,
+    });
   } catch {
     return response.status(401).json({ error: 'Sessão inválida ou expirada.' });
   }
@@ -621,6 +629,121 @@ app.get('/api/me/state', requireAuth, async (request, response, next) => {
       preferredTags: preferredTags.map((item) => item.tag),
     });
   } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/me/kitchen', requireAuth, async (request, response, next) => {
+  try {
+    const [[testedRecipes], [wishlistRecipes], [privateNotes]] = await Promise.all([
+      pool.execute(
+        `SELECT tr.recipe_id, tr.tested_at, tr.satisfied
+         FROM recipe_test_results tr
+         JOIN recipes r ON r.id = tr.recipe_id
+         WHERE tr.user_id = ? ORDER BY tr.tested_at DESC`,
+        [request.authUserId],
+      ),
+      pool.execute(
+        `SELECT w.recipe_id, w.created_at
+         FROM recipe_wishlist w
+         JOIN recipes r ON r.id = w.recipe_id
+         WHERE w.user_id = ? ORDER BY w.created_at DESC`,
+        [request.authUserId],
+      ),
+      pool.execute(
+        `SELECT pn.recipe_id, pn.note, pn.updated_at
+         FROM recipe_private_notes pn
+         JOIN recipes r ON r.id = pn.recipe_id
+         WHERE pn.user_id = ?`,
+        [request.authUserId],
+      ),
+    ]);
+    return response.json({
+      testedRecipes: testedRecipes.map((item) => ({
+        recipeId: item.recipe_id,
+        testedAt: item.tested_at instanceof Date ? item.tested_at.toISOString().slice(0, 10) : String(item.tested_at).slice(0, 10),
+        satisfied: Boolean(item.satisfied),
+      })),
+      wishlistRecipeIds: wishlistRecipes.map((item) => item.recipe_id),
+      privateNotes: privateNotes.map((item) => ({ recipeId: item.recipe_id, note: item.note })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/me/recipes/:id/tested', requireAuth, async (request, response, next) => {
+  const testedAt = typeof request.body?.testedAt === 'string' ? request.body.testedAt : '';
+  const testedDate = new Date(`${testedAt}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(testedAt) ||
+    Number.isNaN(testedDate.getTime()) ||
+    testedDate.toISOString().slice(0, 10) !== testedAt) {
+    return response.status(400).json({ error: 'Informe uma data válida no formato AAAA-MM-DD.' });
+  }
+  if (typeof request.body?.satisfied !== 'boolean') {
+    return response.status(400).json({ error: 'Informe se o resultado foi satisfatório.' });
+  }
+  try {
+    await pool.execute(
+      `INSERT INTO recipe_test_results (recipe_id, user_id, tested_at, satisfied)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE tested_at = VALUES(tested_at), satisfied = VALUES(satisfied)`,
+      [request.params.id, request.authUserId, testedAt, request.body.satisfied],
+    );
+    return response.json({ recipeId: request.params.id, testedAt, satisfied: request.body.satisfied });
+  } catch (error) {
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return response.status(404).json({ error: 'Receita não encontrada.' });
+    return next(error);
+  }
+});
+
+app.delete('/api/me/recipes/:id/tested', requireAuth, async (request, response, next) => {
+  try {
+    await pool.execute('DELETE FROM recipe_test_results WHERE recipe_id = ? AND user_id = ?', [request.params.id, request.authUserId]);
+    return response.json({ message: 'Registro de teste removido.' });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/me/recipes/:id/wishlist', requireAuth, async (request, response, next) => {
+  try {
+    await pool.execute(
+      'INSERT IGNORE INTO recipe_wishlist (recipe_id, user_id) VALUES (?, ?)',
+      [request.params.id, request.authUserId],
+    );
+    return response.json({ recipeId: request.params.id, wished: true });
+  } catch (error) {
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return response.status(404).json({ error: 'Receita não encontrada.' });
+    return next(error);
+  }
+});
+
+app.delete('/api/me/recipes/:id/wishlist', requireAuth, async (request, response, next) => {
+  try {
+    await pool.execute('DELETE FROM recipe_wishlist WHERE recipe_id = ? AND user_id = ?', [request.params.id, request.authUserId]);
+    return response.json({ recipeId: request.params.id, wished: false });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/me/recipes/:id/private-note', requireAuth, async (request, response, next) => {
+  const note = typeof request.body?.note === 'string' ? request.body.note.trim().slice(0, 2000) : '';
+  try {
+    if (!note) {
+      await pool.execute('DELETE FROM recipe_private_notes WHERE recipe_id = ? AND user_id = ?', [request.params.id, request.authUserId]);
+      return response.json({ recipeId: request.params.id, note: '' });
+    }
+    await pool.execute(
+      `INSERT INTO recipe_private_notes (recipe_id, user_id, note)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE note = VALUES(note)`,
+      [request.params.id, request.authUserId, note],
+    );
+    return response.json({ recipeId: request.params.id, note });
+  } catch (error) {
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return response.status(404).json({ error: 'Receita não encontrada.' });
     return next(error);
   }
 });

@@ -16,6 +16,7 @@ const menuItems = [
   { label: 'Minhas receitas', path: '/my-recipes' as const },
   { label: 'Salvas', path: '/favorites' as const },
   { label: 'Receitas offline', path: '/offline' as const },
+  { label: 'Minha cozinha', path: '/kitchen' as const },
 ];
 
 export default function ProfileScreen() {

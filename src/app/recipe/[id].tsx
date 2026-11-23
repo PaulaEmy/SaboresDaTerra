@@ -8,7 +8,25 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppState } from '@/components/app-state';
 import { AppIcon } from '@/components/app-icon';
 import { RecipeImage } from '@/components/recipe-image';
-import { addRecipeComment, deleteRecipeRating, getIngredientSubstitutions, getRecipe, getRecipeMediaUrl, reportRecipe, saveRecipeRating, type IngredientSubstitution, type Recipe, type RecipeMedia, type RecipeReview } from '@/services/auth-api';
+import {
+  addRecipeComment,
+  deleteRecipeRating,
+  getIngredientSubstitutions,
+  getKitchenState,
+  getRecipe,
+  getRecipeMediaUrl,
+  removeTestedRecipe,
+  reportRecipe,
+  savePrivateRecipeNote,
+  saveRecipeRating,
+  saveTestedRecipe,
+  setRecipeWishlist,
+  type IngredientSubstitution,
+  type Recipe,
+  type RecipeMedia,
+  type RecipeReview,
+  type TestedRecipe,
+} from '@/services/auth-api';
 import { recipeStyles as styles } from '@/styles/recipe.styles';
 
 type Tab = 'ingredients' | 'steps' | 'comments';
@@ -40,6 +58,12 @@ export default function RecipeDetailScreen() {
   const [substitutionVisible, setSubstitutionVisible] = useState(false);
   const [savingOffline, setSavingOffline] = useState(false);
   const [ratingComment, setRatingComment] = useState('');
+  const [kitchenModal, setKitchenModal] = useState<'test' | 'note' | null>(null);
+  const [testedRecipe, setTestedRecipe] = useState<TestedRecipe | null>(null);
+  const [testedAt, setTestedAt] = useState(new Date().toISOString().slice(0, 10));
+  const [satisfied, setSatisfied] = useState(true);
+  const [wished, setWished] = useState(false);
+  const [privateNote, setPrivateNote] = useState('');
   const isSaved = recipe ? savedRecipeIds.includes(recipe.id) : false;
   const isOfflineSaved = recipe ? offlineRecipes.some((item) => item.id === recipe.id) : false;
   const isRecipeAuthor = recipe?.authorId === user?.id;
@@ -54,6 +78,25 @@ export default function RecipeDetailScreen() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, user?.id]);
+
+  useEffect(() => {
+    if (!user || !id) return;
+    let active = true;
+    getKitchenState()
+      .then((state) => {
+        if (!active) return;
+        setWished(state.wishlistRecipeIds.includes(id));
+        const test = state.testedRecipes.find((item) => item.recipeId === id) ?? null;
+        setTestedRecipe(test);
+        if (test) setTestedAt(test.testedAt);
+        setSatisfied(test?.satisfied ?? true);
+        setPrivateNote(state.privateNotes.find((item) => item.recipeId === id)?.note ?? '');
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar sua cozinha pessoal.');
+      });
+    return () => { active = false; };
+  }, [id, user]);
 
   const restrictionMatches = recipe?.ingredients.filter((recipeIngredient) =>
     hiddenIngredients.some((restrictedIngredient) =>
@@ -148,6 +191,64 @@ export default function RecipeDetailScreen() {
       setError(actionError instanceof Error ? actionError.message : 'Não foi possível atualizar o acesso offline.');
     } finally {
       setSavingOffline(false);
+    }
+  }
+
+  async function toggleWishlist() {
+    if (!recipe || !user) {
+      router.push('/login');
+      return;
+    }
+    try {
+      await setRecipeWishlist(recipe.id, !wished);
+      setWished((current) => !current);
+      setFeedbackMessage(wished ? 'Receita removida da lista de desejos.' : 'Receita adicionada à lista de desejos.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível atualizar a lista de desejos.');
+    }
+  }
+
+  async function submitTestResult() {
+    if (!recipe) return;
+    try {
+      const result = await saveTestedRecipe(recipe.id, testedAt, satisfied);
+      setTestedRecipe(result);
+      setKitchenModal(null);
+      setFeedbackMessage('Teste registrado na sua cozinha pessoal.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível registrar o teste.');
+    }
+  }
+
+  async function removeTestResult() {
+    if (!recipe) return;
+    try {
+      await removeTestedRecipe(recipe.id);
+      setTestedRecipe(null);
+      setKitchenModal(null);
+      setFeedbackMessage('Registro de teste removido.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível remover o registro.');
+    }
+  }
+
+  async function submitPrivateNote() {
+    if (!recipe) return;
+    try {
+      const result = await savePrivateRecipeNote(recipe.id, privateNote);
+      setPrivateNote(result.note);
+      setKitchenModal(null);
+      setFeedbackMessage(result.note ? 'Nota privada salva.' : 'Nota privada removida.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível salvar a nota privada.');
     }
   }
 
@@ -288,6 +389,19 @@ export default function RecipeDetailScreen() {
               <View style={styles.bottomActions}>{!isRecipeAuthor ? <Pressable style={styles.rateButton} onPress={openRatingForm}><Text style={styles.actionText}>{recipe.userReview ? 'Editar avaliação' : 'Avaliar'}</Text></Pressable> : null}<Pressable style={styles.saveButton} onPress={() => setSaveModalVisible(true)}><Text style={styles.saveText}>{isSaved ? 'Salva' : 'Salvar'}</Text></Pressable></View>
             ) : <Pressable style={styles.saveButton} onPress={() => router.push('/login')}><Text style={styles.saveText}>Entre para avaliar ou salvar receitas</Text></Pressable>}
             {user ? <Pressable accessibilityRole="button" disabled={savingOffline} style={styles.offlineButton} onPress={() => void toggleOfflineSave()}><Text style={styles.actionText}>{savingOffline ? 'Salvando...' : isOfflineSaved ? 'Remover acesso offline' : 'Salvar para acesso offline'}</Text></Pressable> : null}
+            {user ? (
+              <View style={styles.kitchenActions}>
+                <Pressable style={[styles.kitchenButton, wished && styles.kitchenButtonActive]} onPress={() => void toggleWishlist()}>
+                  <Text style={[styles.kitchenButtonText, wished && styles.kitchenButtonTextActive]}>{wished ? 'Na lista de desejos' : 'Adicionar à lista de desejos'}</Text>
+                </Pressable>
+                <Pressable style={[styles.kitchenButton, testedRecipe && styles.kitchenButtonActive]} onPress={() => setKitchenModal('test')}>
+                  <Text style={[styles.kitchenButtonText, testedRecipe && styles.kitchenButtonTextActive]}>{testedRecipe ? `Já testei · ${testedRecipe.testedAt}` : 'Marcar como já testei'}</Text>
+                </Pressable>
+                <Pressable style={[styles.kitchenButton, privateNote && styles.kitchenButtonActive]} onPress={() => setKitchenModal('note')}>
+                  <Text style={[styles.kitchenButtonText, privateNote && styles.kitchenButtonTextActive]}>{privateNote ? 'Editar nota privada' : 'Adicionar nota privada'}</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -336,6 +450,36 @@ export default function RecipeDetailScreen() {
           <Pressable style={styles.cancelButton} onPress={() => setSubstitutionVisible(false)}><Text style={styles.actionText}>Fechar</Text></Pressable>
         </View></View>
       </Modal>
+      {user ? <Modal visible={kitchenModal !== null} transparent animationType="slide" onRequestClose={() => setKitchenModal(null)}>
+        <View style={styles.modalBackdrop}><View style={styles.reportModal}>
+          {kitchenModal === 'test' ? (
+            <>
+              <Text style={styles.modalTitleSave}>Como foi o teste?</Text>
+              <Text style={styles.modalLabel}>DATA</Text>
+              <TextInput value={testedAt} onChangeText={setTestedAt} placeholder="AAAA-MM-DD" placeholderTextColor="#99928A" style={styles.reportInput} />
+              <Text style={styles.modalLabel}>RESULTADO</Text>
+              <View style={styles.reasonList}>
+                <Pressable style={styles.reasonRow} onPress={() => setSatisfied(true)}><View style={[styles.radio, satisfied && styles.radioSelected]} /><Text style={styles.reasonText}>Resultado satisfatório</Text></Pressable>
+                <Pressable style={styles.reasonRow} onPress={() => setSatisfied(false)}><View style={[styles.radio, !satisfied && styles.radioSelected]} /><Text style={styles.reasonText}>Precisa de ajustes</Text></Pressable>
+              </View>
+              <View style={styles.modalActions}>
+                {testedRecipe ? <Pressable style={styles.cancelButton} onPress={() => void removeTestResult()}><Text style={styles.actionText}>Remover</Text></Pressable> : null}
+                <Pressable style={styles.saveButton} onPress={() => void submitTestResult()}><Text style={styles.saveText}>Salvar</Text></Pressable>
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.modalTitleSave}>Nota privada</Text>
+              <Text style={styles.ratingHint}>Visível somente para você.</Text>
+              <TextInput value={privateNote} onChangeText={setPrivateNote} multiline maxLength={2000} placeholder="Adaptações, lembretes ou ajustes..." placeholderTextColor="#99928A" style={styles.reviewInput} />
+              <View style={styles.modalActions}>
+                <Pressable style={styles.cancelButton} onPress={() => setKitchenModal(null)}><Text style={styles.actionText}>Cancelar</Text></Pressable>
+                <Pressable style={styles.saveButton} onPress={() => void submitPrivateNote()}><Text style={styles.saveText}>Salvar</Text></Pressable>
+              </View>
+            </>
+          )}
+        </View></View>
+      </Modal> : null}
       {feedbackVisible && <Pressable style={styles.feedbackToast} onPress={() => setFeedbackVisible(false)}><AppIcon name="check" size={18} color="#FCFAF5" /><Text style={styles.feedbackText}>{feedbackMessage}</Text></Pressable>}
     </View>
   );
