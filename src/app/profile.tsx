@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,7 +8,7 @@ import { AppBottomNav } from '@/components/app-bottom-nav';
 import { AppIcon } from '@/components/app-icon';
 import { useAppState } from '@/components/app-state';
 import { dietaryTags } from '@/constants/diet-tags';
-import { getRecommendations } from '@/services/auth-api';
+import { exportMyRecipes, getRecommendations } from '@/services/auth-api';
 import { cancelDailyRecipeSuggestions, hasDailyRecipeSuggestion, scheduleDailyRecipeSuggestion } from '@/services/recipe-notifications';
 import { profileStyles as styles } from '@/styles/profile.styles';
 
@@ -17,6 +17,7 @@ const menuItems = [
   { label: 'Salvas', path: '/favorites' as const },
   { label: 'Receitas offline', path: '/offline' as const },
   { label: 'Minha cozinha', path: '/kitchen' as const },
+  { label: 'Histórico de atividades', path: '/history' as const },
 ];
 
 export default function ProfileScreen() {
@@ -25,6 +26,7 @@ export default function ProfileScreen() {
   const [restrictionError, setRestrictionError] = useState('');
   const [preferenceError, setPreferenceError] = useState('');
   const [notificationError, setNotificationError] = useState('');
+  const [exportError, setExportError] = useState('');
   const [savingRestrictions, setSavingRestrictions] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState(false);
 
@@ -96,6 +98,27 @@ export default function ProfileScreen() {
     else await cancelDailyRecipeSuggestions();
   }
 
+  async function handleExport() {
+    setExportError('');
+    try {
+      const exported = await exportMyRecipes();
+      const json = JSON.stringify(exported, null, 2);
+      if (Platform.OS === 'web') {
+        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `sabores-da-terra-receitas-${new Date().toISOString().slice(0, 10)}.json`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      } else {
+        await Share.share({ title: 'Receitas exportadas', message: json });
+      }
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Não foi possível exportar suas receitas.');
+    }
+  }
+
   return (
     <View style={styles.screen}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -120,6 +143,15 @@ export default function ProfileScreen() {
               </Pressable>
             </Animated.View>
           )) : null}
+          {user ? <Animated.View entering={FadeInDown.duration(360).delay(320)}>
+            <Pressable
+              style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
+              onPress={() => void handleExport()}>
+              <Text style={styles.menuText}>Exportar minhas receitas (JSON)</Text>
+              <AppIcon name="download" size={19} color="#7E786F" />
+            </Pressable>
+          </Animated.View> : null}
+          {exportError ? <Text accessibilityRole="alert" style={styles.errorText}>{exportError}</Text> : null}
           {user ? <Animated.View entering={FadeInDown.duration(360).delay(265)}>
             <Pressable
               style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}

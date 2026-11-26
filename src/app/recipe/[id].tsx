@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppState } from '@/components/app-state';
@@ -10,6 +10,7 @@ import { AppIcon } from '@/components/app-icon';
 import { RecipeImage } from '@/components/recipe-image';
 import {
   addRecipeComment,
+  cloneRecipe,
   deleteRecipeRating,
   getIngredientSubstitutions,
   getKitchenState,
@@ -64,6 +65,7 @@ export default function RecipeDetailScreen() {
   const [satisfied, setSatisfied] = useState(true);
   const [wished, setWished] = useState(false);
   const [privateNote, setPrivateNote] = useState('');
+  const [cloning, setCloning] = useState(false);
   const isSaved = recipe ? savedRecipeIds.includes(recipe.id) : false;
   const isOfflineSaved = recipe ? offlineRecipes.some((item) => item.id === recipe.id) : false;
   const isRecipeAuthor = recipe?.authorId === user?.id;
@@ -210,6 +212,35 @@ export default function RecipeDetailScreen() {
     }
   }
 
+  async function handleClone() {
+    if (!recipe || !user || cloning) {
+      if (!user) router.push('/login');
+      return;
+    }
+    setCloning(true);
+    setError('');
+    try {
+      const cloned = await cloneRecipe(recipe.id);
+      router.replace({ pathname: '/recipe/[id]', params: { id: cloned.id } });
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível clonar a receita.');
+    } finally {
+      setCloning(false);
+    }
+  }
+
+  async function handleShare() {
+    if (!recipe) return;
+    try {
+      await Share.share({
+        title: recipe.title,
+        message: `${recipe.title}\n${recipe.description}\n${recipe.prepTimeMinutes} min · ${recipe.difficulty} · ${recipe.servings} porções`,
+      });
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível compartilhar a receita.');
+    }
+  }
+
   async function submitTestResult() {
     if (!recipe) return;
     try {
@@ -337,6 +368,7 @@ export default function RecipeDetailScreen() {
           <View style={styles.content}>
             <Text style={styles.title}>{recipe.title}</Text>
             <Text style={styles.meta}>Por {recipe.author} • Dificuldade {recipe.difficulty}</Text>
+            {recipe.originalRecipeId ? <Text style={styles.offlineNotice}>Versão adaptada de outra receita da comunidade.</Text> : null}
             {recipe.offlineCopy ? <Text style={styles.offlineNotice}>Cópia offline: fotos, áudio, vídeos e interações precisam de internet.</Text> : null}
             {restrictionMatches.length > 0
               ? <Text style={styles.restrictionNotice}>Atenção: esta receita contém ingrediente(s) marcados no seu perfil ({restrictionMatches.join(', ')}). Confira rótulos e possíveis contaminações.</Text>
@@ -387,8 +419,23 @@ export default function RecipeDetailScreen() {
             {user ? <Pressable onPress={() => openReport('recipe')}><Text style={styles.reportLink}>Denunciar receita</Text></Pressable> : null}
             {user ? (
               <View style={styles.bottomActions}>{!isRecipeAuthor ? <Pressable style={styles.rateButton} onPress={openRatingForm}><Text style={styles.actionText}>{recipe.userReview ? 'Editar avaliação' : 'Avaliar'}</Text></Pressable> : null}<Pressable style={styles.saveButton} onPress={() => setSaveModalVisible(true)}><Text style={styles.saveText}>{isSaved ? 'Salva' : 'Salvar'}</Text></Pressable></View>
-            ) : <Pressable style={styles.saveButton} onPress={() => router.push('/login')}><Text style={styles.saveText}>Entre para avaliar ou salvar receitas</Text></Pressable>}
+            ) : (
+              <View style={styles.guestActions}>
+                <Pressable style={[styles.saveButton, styles.guestSaveButton]} onPress={() => router.push('/login')}>
+                  <Text style={styles.saveText}>Entre para avaliar ou salvar receitas</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void handleShare()} style={styles.kitchenButton}>
+                  <Text style={styles.kitchenButtonText}>Compartilhar receita</Text>
+                </Pressable>
+              </View>
+            )}
             {user ? <Pressable accessibilityRole="button" disabled={savingOffline} style={styles.offlineButton} onPress={() => void toggleOfflineSave()}><Text style={styles.actionText}>{savingOffline ? 'Salvando...' : isOfflineSaved ? 'Remover acesso offline' : 'Salvar para acesso offline'}</Text></Pressable> : null}
+            {user ? (
+              <View style={styles.kitchenActions}>
+                <Pressable accessibilityRole="button" disabled={cloning} onPress={() => void handleClone()} style={styles.kitchenButton}><Text style={styles.kitchenButtonText}>{cloning ? 'Clonando receita...' : 'Clonar receita para minha coleção'}</Text></Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void handleShare()} style={styles.kitchenButton}><Text style={styles.kitchenButtonText}>Compartilhar receita</Text></Pressable>
+              </View>
+            ) : null}
             {user ? (
               <View style={styles.kitchenActions}>
                 <Pressable style={[styles.kitchenButton, wished && styles.kitchenButtonActive]} onPress={() => void toggleWishlist()}>

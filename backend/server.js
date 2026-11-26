@@ -355,12 +355,13 @@ function optionalAuth(request, response, next) {
 
 async function getRecipeDetails(recipeId, viewerId = null) {
   const [recipes] = await pool.execute(
-    `SELECT r.id, r.user_id, r.title, r.description, r.prep_time_minutes, r.servings, r.difficulty,
+    `SELECT r.id, r.user_id, r.original_recipe_id, r.title, r.description, r.prep_time_minutes, r.servings, r.difficulty,
        r.created_at, u.name AS author_name,
        (SELECT ROUND(AVG(rating), 1) FROM recipe_ratings WHERE recipe_id = r.id) AS average_rating,
        (SELECT COUNT(*) FROM recipe_ratings WHERE recipe_id = r.id) AS rating_count
-     FROM recipes r JOIN users u ON u.id = r.user_id WHERE r.id = ?`,
-    [recipeId],
+     FROM recipes r JOIN users u ON u.id = r.user_id
+     WHERE r.id = ? AND (r.original_recipe_id IS NULL OR r.user_id = ?)`,
+    [recipeId, viewerId],
   );
   if (!recipes.length) return null;
 
@@ -388,6 +389,7 @@ async function getRecipeDetails(recipeId, viewerId = null) {
   return {
     id: recipe.id,
     authorId: recipe.user_id,
+    originalRecipeId: recipe.original_recipe_id,
     title: recipe.title,
     description: recipe.description,
     prepTimeMinutes: recipe.prep_time_minutes,
@@ -436,7 +438,7 @@ function addHiddenIngredientExclusions(conditions, values, hiddenIngredients) {
 
 app.get('/api/recipes', optionalAuth, async (request, response, next) => {
   try {
-    const conditions = [];
+    const conditions = ['r.original_recipe_id IS NULL'];
     const values = [];
     if (request.query.excludeHidden === 'true' && request.authUserId) {
       const [hiddenIngredients] = await pool.execute(
@@ -782,6 +784,7 @@ app.get('/api/recipes/recommendations', requireAuth, async (request, response, n
     if (!tags.length) return response.json({ recipes: [] });
 
     const conditions = [
+      'r.original_recipe_id IS NULL',
       `EXISTS (SELECT 1 FROM recipe_tags rt WHERE rt.recipe_id = r.id AND rt.tag IN (${tags.map(() => '?').join(', ')}))`,
     ];
     const values = [...tags];
@@ -872,7 +875,10 @@ app.get('/api/recipes/:id/substitutions', optionalAuth, async (request, response
   const ingredient = typeof request.query.ingredient === 'string' ? request.query.ingredient.trim() : '';
   if (!ingredient || ingredient.length > 160) return response.status(400).json({ error: 'Selecione um ingrediente válido.' });
   try {
-    const [recipes] = await pool.execute('SELECT id FROM recipes WHERE id = ?', [request.params.id]);
+    const [recipes] = await pool.execute(
+      'SELECT id FROM recipes WHERE id = ? AND (original_recipe_id IS NULL OR user_id = ?)',
+      [request.params.id, request.authUserId ?? null],
+    );
     if (!recipes.length) return response.status(404).json({ error: 'Receita não encontrada.' });
     const [ingredients] = await pool.execute(
       `SELECT name, quantity, substitute_name AS substituteName, substitute_quantity AS substituteQuantity
@@ -1063,6 +1069,71 @@ app.delete('/api/me/shopping-items/:id', requireAuth, async (request, response, 
   }
 });
 
+app.get('/api/me/history', requireAuth, async (request, response, next) => {
+  try {
+    const [items] = await pool.execute(
+      `SELECT a.id, a.recipe_id, a.action, a.occurred_at, r.title
+       FROM recipe_activity a
+       JOIN recipes r ON r.id = a.recipe_id
+       WHERE a.user_id = ? ORDER BY a.occurred_at DESC LIMIT 500`,
+      [request.authUserId],
+    );
+    return response.json({
+      history: items.map((item) => ({
+        id: item.id,
+        recipeId: item.recipe_id,
+        title: item.title,
+        action: item.action,
+        occurredAt: item.occurred_at,
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/me/recipes/export', requireAuth, async (request, response, next) => {
+  try {
+    const [recipes] = await pool.execute(
+      `SELECT id, original_recipe_id, title, description, prep_time_minutes, servings, difficulty, created_at
+       FROM recipes WHERE user_id = ? ORDER BY created_at DESC`,
+      [request.authUserId],
+    );
+    const exported = await Promise.all(recipes.map(async (recipe) => {
+      const [[ingredients], [tags], [steps]] = await Promise.all([
+        pool.execute('SELECT name, quantity, substitute_name, substitute_quantity, position FROM recipe_ingredients WHERE recipe_id = ? ORDER BY position', [recipe.id]),
+        pool.execute('SELECT tag FROM recipe_tags WHERE recipe_id = ? ORDER BY tag', [recipe.id]),
+        pool.execute('SELECT instruction, position FROM recipe_steps WHERE recipe_id = ? ORDER BY position', [recipe.id]),
+      ]);
+      return {
+        id: recipe.id,
+        originalRecipeId: recipe.original_recipe_id,
+        title: recipe.title,
+        description: recipe.description,
+        prepTimeMinutes: recipe.prep_time_minutes,
+        servings: recipe.servings,
+        difficulty: recipe.difficulty,
+        ingredients: ingredients.map((ingredient) => ({
+          name: ingredient.name,
+          quantity: ingredient.quantity,
+          substituteName: ingredient.substitute_name,
+          substituteQuantity: ingredient.substitute_quantity,
+          position: ingredient.position,
+        })),
+        tags: tags.map((item) => item.tag),
+        steps: steps.map((step) => ({ instruction: step.instruction, position: step.position })),
+        createdAt: recipe.created_at,
+      };
+    }));
+    return response.json({
+      exportedAt: new Date().toISOString(),
+      recipes: exported,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.get('/api/recipes/mine', requireAuth, async (request, response, next) => {
   try {
     const [recipes] = await pool.execute(
@@ -1110,9 +1181,76 @@ app.get('/api/recipes/:id', optionalAuth, async (request, response, next) => {
   try {
     const recipe = await getRecipeDetails(request.params.id, request.authUserId);
     if (!recipe) return response.status(404).json({ error: 'Receita não encontrada.' });
+    if (request.authUserId) {
+      await pool.execute(
+        'INSERT INTO recipe_activity (id, recipe_id, user_id, action) VALUES (?, ?, ?, ?)',
+        [randomUUID(), request.params.id, request.authUserId, 'view'],
+      );
+    }
     return response.json({ recipe });
   } catch (error) {
     return next(error);
+  }
+});
+
+app.post('/api/recipes/:id/clone', requireAuth, async (request, response, next) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [recipes] = await connection.execute(
+      'SELECT id, title, description, prep_time_minutes, servings, difficulty FROM recipes WHERE id = ?',
+      [request.params.id],
+    );
+    if (!recipes.length) {
+      await connection.rollback();
+      return response.status(404).json({ error: 'Receita não encontrada.' });
+    }
+    const source = recipes[0];
+    const cloneId = randomUUID();
+    const suffix = ' (cópia)';
+    const title = `${source.title}${suffix}`.slice(0, 140);
+    await connection.execute(
+      'INSERT INTO recipes (id, user_id, original_recipe_id, title, description, prep_time_minutes, servings, difficulty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [cloneId, request.authUserId, source.id, title, source.description, source.prep_time_minutes, source.servings, source.difficulty],
+    );
+    const [[ingredients], [tags], [steps], [media]] = await Promise.all([
+      connection.execute('SELECT name, quantity, substitute_name, substitute_quantity FROM recipe_ingredients WHERE recipe_id = ? ORDER BY position', [source.id]),
+      connection.execute('SELECT tag FROM recipe_tags WHERE recipe_id = ?', [source.id]),
+      connection.execute('SELECT instruction FROM recipe_steps WHERE recipe_id = ? ORDER BY position', [source.id]),
+      connection.execute('SELECT media_type, file_name, mime_type, file_size FROM recipe_media WHERE recipe_id = ?', [source.id]),
+    ]);
+    for (const [position, ingredient] of ingredients.entries()) {
+      await connection.execute(
+        'INSERT INTO recipe_ingredients (id, recipe_id, name, quantity, substitute_name, substitute_quantity, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [randomUUID(), cloneId, ingredient.name, ingredient.quantity, ingredient.substitute_name, ingredient.substitute_quantity, position],
+      );
+    }
+    for (const tag of tags) {
+      await connection.execute('INSERT INTO recipe_tags (recipe_id, tag) VALUES (?, ?)', [cloneId, tag.tag]);
+    }
+    for (const [position, step] of steps.entries()) {
+      await connection.execute(
+        'INSERT INTO recipe_steps (id, recipe_id, instruction, position) VALUES (?, ?, ?, ?)',
+        [randomUUID(), cloneId, step.instruction, position],
+      );
+    }
+    for (const item of media) {
+      await connection.execute(
+        'INSERT INTO recipe_media (id, recipe_id, media_type, file_name, mime_type, file_size) VALUES (?, ?, ?, ?, ?, ?)',
+        [randomUUID(), cloneId, item.media_type, item.file_name, item.mime_type, item.file_size],
+      );
+    }
+    await connection.execute(
+      'INSERT INTO recipe_activity (id, recipe_id, user_id, action) VALUES (?, ?, ?, ?)',
+      [randomUUID(), cloneId, request.authUserId, 'clone'],
+    );
+    await connection.commit();
+    return response.status(201).json({ id: cloneId, originalRecipeId: source.id });
+  } catch (error) {
+    await connection.rollback();
+    return next(error);
+  } finally {
+    connection.release();
   }
 });
 
@@ -1189,6 +1327,10 @@ app.put('/api/recipes/:id', requireAuth, async (request, response, next) => {
         [randomUUID(), request.params.id, instruction, position],
       );
     }
+    await connection.execute(
+      'INSERT INTO recipe_activity (id, recipe_id, user_id, action) VALUES (?, ?, ?, ?)',
+      [randomUUID(), request.params.id, request.authUserId, 'edit'],
+    );
     await connection.commit();
     transactionStarted = false;
     return response.status(204).end();

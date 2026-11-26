@@ -37,7 +37,8 @@ export default function SignupScreen() {
     <AuthScreen>
       <AuthHeader title="Cadastrar" />
       <View style={signupStyles.content}>
-        <Text style={signupStyles.title}>Sua cozinha começa aqui</Text>
+        <Text style={signupStyles.title}>Sua cozinha começa aqui.</Text>
+        <Text style={signupStyles.subtitle}>Crie sua conta e guarde as receitas que fazem parte da sua história.</Text>
         <View style={signupStyles.form}>
           <Field label="NOME" placeholder="Maria Luísa" autoCapitalize="words" autoComplete="name" value={name} onChangeText={setName} />
           <Field label="E-MAIL" placeholder="voce@email.com" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} />

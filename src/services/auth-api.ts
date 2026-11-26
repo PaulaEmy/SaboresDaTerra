@@ -60,6 +60,7 @@ export type RecipeMedia = {
 export type Recipe = UserRecipe & {
   author: string;
   authorId: string;
+  originalRecipeId?: string | null;
   comments: RecipeComment[];
   reviews: RecipeReview[];
   userReview: { rating: number; comment: string } | null;
@@ -299,6 +300,52 @@ export async function deleteRecipe(recipeId: string) {
   const response = await authenticatedFetch(`/api/recipes/${encodeURIComponent(recipeId)}`, { method: 'DELETE' });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error ?? 'Não foi possível excluir a receita.');
+}
+
+export async function cloneRecipe(recipeId: string) {
+  const response = await authenticatedFetch(`/api/recipes/${encodeURIComponent(recipeId)}/clone`, { method: 'POST' });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível clonar a receita.');
+  return result as { id: string; originalRecipeId: string };
+}
+
+export type RecipeActivity = {
+  id: string;
+  recipeId: string;
+  title: string;
+  action: 'view' | 'edit' | 'clone';
+  occurredAt: string;
+};
+
+export async function getRecipeHistory() {
+  const response = await authenticatedFetch('/api/me/history');
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível carregar o histórico.');
+  return result.history as RecipeActivity[];
+}
+
+export type RecipeExport = {
+  exportedAt: string;
+  recipes: {
+    id: string;
+    originalRecipeId: string | null;
+    title: string;
+    description: string;
+    prepTimeMinutes: number;
+    servings: number;
+    difficulty: string;
+    ingredients: { name: string; quantity: string; substituteName: string | null; substituteQuantity: string | null; position: number }[];
+    tags: string[];
+    steps: { instruction: string; position: number }[];
+    createdAt: string;
+  }[];
+};
+
+export async function exportMyRecipes() {
+  const response = await authenticatedFetch('/api/me/recipes/export');
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível exportar suas receitas.');
+  return result as RecipeExport;
 }
 
 export async function uploadRecipeMedia(recipeId: string, media: { image?: RecipeMediaUpload; audio?: RecipeMediaUpload; video?: RecipeMediaUpload }) {

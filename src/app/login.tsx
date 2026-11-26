@@ -43,7 +43,8 @@ export default function LoginScreen() {
     <AuthScreen>
       <AuthHeader title="Entrar" />
       <View style={loginStyles.content}>
-        <Text style={loginStyles.title}>Bem-vinda de volta</Text>
+        <Text style={loginStyles.title}>Que bom ter você de volta.</Text>
+        <Text style={loginStyles.subtitle}>Entre para continuar sua jornada de sabores.</Text>
         <View style={loginStyles.form}>
           <Field label="E-MAIL" placeholder="voce@email.com" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} />
           <Field label="SENHA" placeholder="••••••••" secureTextEntry autoComplete="current-password" value={password} onChangeText={setPassword} />

@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBottomNav } from '@/components/app-bottom-nav';
 import { AuthHeader, PrimaryButton } from '@/components/auth-ui';
 import { useAppState } from '@/components/app-state';
-import { deleteRecipe, listMyRecipes, type UserRecipe } from '@/services/auth-api';
+import { cloneRecipe, deleteRecipe, listMyRecipes, type UserRecipe } from '@/services/auth-api';
 import { userRecipesStyles as styles } from '@/styles/user-recipes.styles';
 
 export default function MyRecipesScreen() {
@@ -16,6 +16,7 @@ export default function MyRecipesScreen() {
   const [error, setError] = useState('');
   const [recipePendingDeletion, setRecipePendingDeletion] = useState<UserRecipe | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [cloningId, setCloningId] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
     if (!user || authLoading) {
@@ -57,6 +58,20 @@ export default function MyRecipesScreen() {
     }
   }
 
+  async function handleCloneRecipe(recipe: UserRecipe) {
+    if (cloningId) return;
+    setCloningId(recipe.id);
+    setError('');
+    try {
+      const cloned = await cloneRecipe(recipe.id);
+      router.push({ pathname: '/recipe/[id]', params: { id: cloned.id } });
+    } catch (cloneError) {
+      setError(cloneError instanceof Error ? cloneError.message : 'Não foi possível clonar a receita.');
+    } finally {
+      setCloningId(null);
+    }
+  }
+
   return (
     <View style={styles.screen}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -85,6 +100,9 @@ export default function MyRecipesScreen() {
                 ) : null}
               </Pressable>
               <View style={styles.recipeActions}>
+                <Pressable accessibilityRole="button" disabled={cloningId === recipe.id} onPress={() => void handleCloneRecipe(recipe)} style={styles.editRecipeButton}>
+                  <Text style={styles.recipeActionText}>{cloningId === recipe.id ? 'Clonando...' : 'Clonar'}</Text>
+                </Pressable>
                 <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/recipe-create', params: { editId: recipe.id } })} style={styles.editRecipeButton}>
                   <Text style={styles.recipeActionText}>Editar</Text>
                 </Pressable>
