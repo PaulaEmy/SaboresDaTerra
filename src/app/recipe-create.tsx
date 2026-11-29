@@ -9,6 +9,7 @@ import { useAppState } from '@/components/app-state';
 import { AppIcon } from '@/components/app-icon';
 import { dietaryTags } from '@/constants/diet-tags';
 import { createRecipe, getRecipe, updateRecipe, uploadRecipeMedia, type RecipeInput, type RecipeMediaUpload, type UserRecipe } from '@/services/auth-api';
+import { isTacoFoodName, searchTacoFoods } from '@/services/recipe-nutrition';
 import { userRecipesStyles as styles } from '@/styles/user-recipes.styles';
 
 const difficultyOptions: UserRecipe['difficulty'][] = ['Fácil', 'Médio', 'Difícil'];
@@ -103,10 +104,14 @@ export default function CreateRecipeScreen() {
         setError('Permita o acesso à câmera para gravar um vídeo.');
         return;
       }
-      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['videos'], videoMaxDuration: 180 });
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['videos'], videoMaxDuration: 30 });
       if (result.canceled) return;
 
       const asset = result.assets[0];
+      if (asset.duration !== undefined && asset.duration !== null && asset.duration > 30_000) {
+        setError('O vídeo da receita deve ter no máximo 30 segundos.');
+        return;
+      }
       setVideo({
         uri: asset.uri,
         name: asset.fileName ?? `receita-${Date.now()}.mp4`,
@@ -293,31 +298,75 @@ export default function CreateRecipeScreen() {
         ))}
 
         <Text style={styles.sectionTitle}>Ingredientes</Text>
-        {ingredients.map((ingredient, index) => (
-          <View key={index} style={styles.ingredientFormRow}>
-            <View style={styles.row}>
-              <View style={styles.rowField}>
-                <Field label={`INGREDIENTE ${index + 1}`} placeholder="Ex.: farinha" value={ingredient.name} onChangeText={(name) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, name } : item))} />
+        {ingredients.map((ingredient, index) => {
+          const tacoSuggestions = searchTacoFoods(ingredient.name);
+          const substituteSuggestions = searchTacoFoods(ingredient.substituteName ?? '');
+          const exactTacoMatch = isTacoFoodName(ingredient.name);
+          const exactSubstituteTacoMatch = isTacoFoodName(ingredient.substituteName ?? '');
+          return (
+            <View key={index} style={styles.ingredientFormRow}>
+              <View style={styles.row}>
+                <View style={styles.rowField}>
+                  <Field label={`INGREDIENTE ${index + 1}`} placeholder="Ex.: farinha" value={ingredient.name} onChangeText={(name) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, name } : item))} />
+                </View>
+                <View style={styles.rowField}>
+                  <Field label="QUANTIDADE" placeholder="Ex.: 200 g ou 0,5 kg" value={ingredient.quantity} onChangeText={(quantity) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, quantity } : item))} />
+                </View>
+                {ingredients.length > 1 ? (
+                  <Pressable accessibilityLabel={`Remover ingrediente ${index + 1}`} onPress={() => setIngredients((items) => items.filter((_, itemIndex) => itemIndex !== index))} style={styles.removeButton}>
+                    <AppIcon name="x" size={18} color="#C9704D" />
+                  </Pressable>
+                ) : null}
               </View>
-              <View style={styles.rowField}>
-                <Field label="QUANTIDADE" placeholder="Ex.: 2 xícaras" value={ingredient.quantity} onChangeText={(quantity) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, quantity } : item))} />
+              {exactTacoMatch ? (
+                <Text style={styles.tacoPickerHint}>Correspondência exata na TACO selecionada.</Text>
+              ) : ingredient.name.trim().length >= 2 ? (
+                <View style={styles.tacoPicker}>
+                  <Text style={styles.tacoPickerHint}>
+                    Escolha o descritor da TACO para incluir este ingrediente no cálculo nutricional:
+                  </Text>
+                  {tacoSuggestions.length > 0
+                    ? tacoSuggestions.map((food) => (
+                      <Pressable
+                        key={food.id}
+                        accessibilityRole="button"
+                        onPress={() => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, name: food.name } : item))}
+                        style={styles.tacoOption}>
+                        <Text style={styles.tacoOptionText}>{food.name}</Text>
+                      </Pressable>
+                    ))
+                    : <Text style={styles.tacoPickerHint}>Nenhum descritor encontrado. O ingrediente pode continuar na receita, mas não será calculado pela TACO.</Text>}
+                </View>
+              ) : null}
+              <View style={styles.row}>
+                <View style={styles.rowField}>
+                  <Field label="SUBSTITUTO (OPCIONAL)" placeholder="Ex.: leite de aveia" maxLength={160} value={ingredient.substituteName ?? ''} onChangeText={(substituteName) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, substituteName } : item))} />
+                </View>
+                <View style={styles.rowField}>
+                  <Field label="QUANTIDADE DO SUBSTITUTO (OPCIONAL)" placeholder="Ex.: 1 xícara" maxLength={80} value={ingredient.substituteQuantity ?? ''} onChangeText={(substituteQuantity) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, substituteQuantity } : item))} />
+                </View>
               </View>
-              {ingredients.length > 1 ? (
-                <Pressable accessibilityLabel={`Remover ingrediente ${index + 1}`} onPress={() => setIngredients((items) => items.filter((_, itemIndex) => itemIndex !== index))} style={styles.removeButton}>
-                  <AppIcon name="x" size={18} color="#C9704D" />
-                </Pressable>
+              {exactSubstituteTacoMatch ? (
+                <Text style={styles.tacoPickerHint}>Substituto selecionado na TACO.</Text>
+              ) : (ingredient.substituteName ?? '').trim().length >= 2 ? (
+                <View style={styles.tacoPicker}>
+                  <Text style={styles.tacoPickerHint}>Descritores TACO para o substituto (opcional):</Text>
+                  {substituteSuggestions.length > 0
+                    ? substituteSuggestions.map((food) => (
+                      <Pressable
+                        key={food.id}
+                        accessibilityRole="button"
+                        onPress={() => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, substituteName: food.name } : item))}
+                        style={styles.tacoOption}>
+                        <Text style={styles.tacoOptionText}>{food.name}</Text>
+                      </Pressable>
+                    ))
+                    : <Text style={styles.tacoPickerHint}>Nenhum descritor encontrado. O substituto pode continuar como texto livre.</Text>}
+                </View>
               ) : null}
             </View>
-            <View style={styles.row}>
-              <View style={styles.rowField}>
-                <Field label="SUBSTITUTO (OPCIONAL)" placeholder="Ex.: leite de aveia" maxLength={160} value={ingredient.substituteName ?? ''} onChangeText={(substituteName) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, substituteName } : item))} />
-              </View>
-              <View style={styles.rowField}>
-                <Field label="QUANTIDADE DO SUBSTITUTO (OPCIONAL)" placeholder="Ex.: 1 xícara" maxLength={80} value={ingredient.substituteQuantity ?? ''} onChangeText={(substituteQuantity) => setIngredients((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, substituteQuantity } : item))} />
-              </View>
-            </View>
-          </View>
-        ))}
+          );
+        })}
         <Pressable onPress={() => setIngredients((items) => [...items, { name: '', quantity: '', substituteName: '', substituteQuantity: '' }])} style={styles.addButton}>
           <View style={styles.mediaButtonContent}><AppIcon name="plus" size={17} color="#28551D" /><Text style={styles.addText}>Adicionar ingrediente</Text></View>
         </Pressable>

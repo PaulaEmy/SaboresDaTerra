@@ -57,6 +57,17 @@ const recipeMediaUpload = multer({
   fileFilter: (_request, file, callback) => callback(null,
     file.mimetype.startsWith('image/') || file.mimetype.startsWith('audio/') || file.mimetype.startsWith('video/')),
 });
+const recipeTestPhotoUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_request, _file, callback) => callback(null, uploadDirectory),
+    filename: (_request, file, callback) => {
+      const extension = file.mimetype.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'jpg';
+      callback(null, `${randomUUID()}.${extension}`);
+    },
+  }),
+  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+  fileFilter: (_request, file, callback) => callback(null, file.mimetype.startsWith('image/')),
+});
 
 app.use(helmet({
   contentSecurityPolicy: {
@@ -66,7 +77,7 @@ app.use(helmet({
   },
 }));
 app.use(cors({ origin: allowedOrigins?.length ? allowedOrigins : true }));
-app.use(express.json({ limit: '16kb' }));
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
 const authRateLimit = rateLimit({
@@ -127,6 +138,37 @@ function validateRecipePayload(body) {
     tags: [...new Map(tags.map((tag) => [tag.trim().toLocaleLowerCase(), tag.trim()])).values()],
     steps: steps.map((step) => step.trim()),
   };
+}
+
+async function insertRecipeRows(connection, recipeId, userId, recipe) {
+  await connection.execute(
+    'INSERT INTO recipes (id, user_id, title, description, prep_time_minutes, servings, difficulty) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [recipeId, userId, recipe.title, recipe.description, recipe.prepTimeMinutes, recipe.servings, recipe.difficulty],
+  );
+  for (const [position, ingredient] of recipe.ingredients.entries()) {
+    await connection.execute(
+      'INSERT INTO recipe_ingredients (id, recipe_id, name, quantity, substitute_name, substitute_quantity, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [randomUUID(), recipeId, ingredient.name, ingredient.quantity, ingredient.substituteName || null, ingredient.substituteQuantity || null, position],
+    );
+  }
+  for (const tag of recipe.tags) {
+    await connection.execute('INSERT INTO recipe_tags (recipe_id, tag) VALUES (?, ?)', [recipeId, tag]);
+  }
+  for (const [position, instruction] of recipe.steps.entries()) {
+    await connection.execute(
+      'INSERT INTO recipe_steps (id, recipe_id, instruction, position) VALUES (?, ?, ?, ?)',
+      [randomUUID(), recipeId, instruction, position],
+    );
+  }
+}
+
+function removeUploadedFile(fileName) {
+  return new Promise((resolve, reject) => {
+    unlink(join(uploadDirectory, fileName), (error) => {
+      if (error && error.code !== 'ENOENT') reject(error);
+      else resolve();
+    });
+  });
 }
 
 function verificationPage(message, token) {
@@ -260,7 +302,7 @@ app.post('/api/auth/login', authRateLimit, async (request, response, next) => {
     }
 
     const user = { id: users[0].id, name: users[0].name, email: users[0].email };
-    const token = jwt.sign(user, process.env.JWT_SECRET, { expiresIn: '1d', issuer: 'sabores-da-terra-api' });
+    const token = jwt.sign(user, process.env.JWT_SECRET, { expiresIn: '8h', issuer: 'sabores-da-terra-api' });
     return response.json({ token, user });
   } catch (error) {
     return next(error);
@@ -306,7 +348,15 @@ app.get('/api/auth/me', async (request, response) => {
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
   try {
     const user = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'sabores-da-terra-api' });
-    return response.json({ user: { id: user.id, name: user.name, email: user.email } });
+    const renewedToken = jwt.sign(
+      { id: user.id, name: user.name, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: '8h', issuer: 'sabores-da-terra-api' },
+    );
+    return response.json({
+      user: { id: user.id, name: user.name, email: user.email },
+      token: renewedToken,
+    });
   } catch {
     return response.status(401).json({ error: 'Sessão inválida ou expirada.' });
   }
@@ -347,12 +397,13 @@ function optionalAuth(request, response, next) {
 
 async function getRecipeDetails(recipeId, viewerId = null) {
   const [recipes] = await pool.execute(
-    `SELECT r.id, r.user_id, r.title, r.description, r.prep_time_minutes, r.servings, r.difficulty,
+    `SELECT r.id, r.user_id, r.original_recipe_id, r.title, r.description, r.prep_time_minutes, r.servings, r.difficulty,
        r.created_at, u.name AS author_name,
        (SELECT ROUND(AVG(rating), 1) FROM recipe_ratings WHERE recipe_id = r.id) AS average_rating,
        (SELECT COUNT(*) FROM recipe_ratings WHERE recipe_id = r.id) AS rating_count
-     FROM recipes r JOIN users u ON u.id = r.user_id WHERE r.id = ?`,
-    [recipeId],
+     FROM recipes r JOIN users u ON u.id = r.user_id
+     WHERE r.id = ? AND (r.original_recipe_id IS NULL OR r.user_id = ?)`,
+    [recipeId, viewerId],
   );
   if (!recipes.length) return null;
 
@@ -380,6 +431,7 @@ async function getRecipeDetails(recipeId, viewerId = null) {
   return {
     id: recipe.id,
     authorId: recipe.user_id,
+    originalRecipeId: recipe.original_recipe_id,
     title: recipe.title,
     description: recipe.description,
     prepTimeMinutes: recipe.prep_time_minutes,
@@ -428,7 +480,7 @@ function addHiddenIngredientExclusions(conditions, values, hiddenIngredients) {
 
 app.get('/api/recipes', optionalAuth, async (request, response, next) => {
   try {
-    const conditions = [];
+    const conditions = ['r.original_recipe_id IS NULL'];
     const values = [];
     if (request.query.excludeHidden === 'true' && request.authUserId) {
       const [hiddenIngredients] = await pool.execute(
@@ -444,6 +496,8 @@ app.get('/api/recipes', optionalAuth, async (request, response, next) => {
     const maxTime = Number(request.query.maxTime);
     const tags = (Array.isArray(request.query.tag) ? request.query.tag : [request.query.tag])
       .filter((tag) => typeof tag === 'string' && tag.trim()).map((tag) => tag.trim());
+    const preferredTags = (Array.isArray(request.query.preferredTag) ? request.query.preferredTag : [request.query.preferredTag])
+      .filter((tag) => typeof tag === 'string' && tag.trim()).map((tag) => tag.trim()).slice(0, 20);
     if (search) {
       conditions.push(`(r.title LIKE ? OR r.description LIKE ? OR EXISTS (
         SELECT 1 FROM recipe_ingredients ri WHERE ri.recipe_id = r.id AND ri.name LIKE ?
@@ -470,6 +524,10 @@ app.get('/api/recipes', optionalAuth, async (request, response, next) => {
     if (diet) {
       conditions.push('EXISTS (SELECT 1 FROM recipe_tags rt WHERE rt.recipe_id = r.id AND LOWER(rt.tag) = LOWER(?))');
       values.push(diet);
+    }
+    if (preferredTags.length && request.authUserId) {
+      conditions.push(`EXISTS (SELECT 1 FROM recipe_tags rt WHERE rt.recipe_id = r.id AND rt.tag IN (${preferredTags.map(() => '?').join(', ')}))`);
+      values.push(...preferredTags);
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const [recipes] = await pool.execute(
@@ -597,7 +655,7 @@ app.post('/api/recipes/:id/reports', requireAuth, async (request, response, next
 
 app.get('/api/me/state', requireAuth, async (request, response, next) => {
   try {
-    const [[saved], [lists], [listItems], [shoppingItems], [hiddenIngredients], [preferredTags]] = await Promise.all([
+    const [[saved], [lists], [listItems], [shoppingItems], [hiddenIngredients], [preferredTags], [regions]] = await Promise.all([
       pool.execute('SELECT recipe_id FROM saved_recipes WHERE user_id = ?', [request.authUserId]),
       pool.execute('SELECT id, name FROM recipe_lists WHERE user_id = ? ORDER BY created_at', [request.authUserId]),
       pool.execute(
@@ -608,6 +666,7 @@ app.get('/api/me/state', requireAuth, async (request, response, next) => {
       pool.execute('SELECT id, name, completed FROM shopping_list_items WHERE user_id = ? ORDER BY created_at', [request.authUserId]),
       pool.execute('SELECT ingredient FROM user_hidden_ingredients WHERE user_id = ? ORDER BY ingredient', [request.authUserId]),
       pool.execute('SELECT tag FROM user_preferred_tags WHERE user_id = ? ORDER BY tag', [request.authUserId]),
+      pool.execute('SELECT region FROM user_preferred_regions WHERE user_id = ?', [request.authUserId]),
     ]);
     return response.json({
       savedRecipeIds: saved.map((item) => item.recipe_id),
@@ -619,8 +678,205 @@ app.get('/api/me/state', requireAuth, async (request, response, next) => {
       shoppingItems: shoppingItems.map((item) => ({ ...item, completed: Boolean(item.completed) })),
       hiddenIngredients: hiddenIngredients.map((item) => item.ingredient),
       preferredTags: preferredTags.map((item) => item.tag),
+      region: regions[0]?.region ?? null,
     });
   } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/me/kitchen', requireAuth, async (request, response, next) => {
+  try {
+    const [[testedRecipes], [wishlistRecipes], [privateNotes], [testPhotos]] = await Promise.all([
+      pool.execute(
+        `SELECT tr.recipe_id, tr.tested_at, tr.satisfied
+         FROM recipe_test_results tr
+         JOIN recipes r ON r.id = tr.recipe_id
+         WHERE tr.user_id = ? ORDER BY tr.tested_at DESC`,
+        [request.authUserId],
+      ),
+      pool.execute(
+        `SELECT w.recipe_id, w.created_at
+         FROM recipe_wishlist w
+         JOIN recipes r ON r.id = w.recipe_id
+         WHERE w.user_id = ? ORDER BY w.created_at DESC`,
+        [request.authUserId],
+      ),
+      pool.execute(
+        `SELECT pn.recipe_id, pn.note, pn.updated_at
+         FROM recipe_private_notes pn
+         JOIN recipes r ON r.id = pn.recipe_id
+         WHERE pn.user_id = ?`,
+        [request.authUserId],
+      ),
+      pool.execute('SELECT recipe_id FROM recipe_test_photos WHERE user_id = ?', [request.authUserId]),
+    ]);
+    return response.json({
+      testedRecipes: testedRecipes.map((item) => ({
+        recipeId: item.recipe_id,
+        testedAt: item.tested_at instanceof Date ? item.tested_at.toISOString().slice(0, 10) : String(item.tested_at).slice(0, 10),
+        satisfied: Boolean(item.satisfied),
+        photoUrl: testPhotos.some((photo) => photo.recipe_id === item.recipe_id)
+          ? `/api/me/recipes/${item.recipe_id}/test-photo`
+          : null,
+      })),
+      wishlistRecipeIds: wishlistRecipes.map((item) => item.recipe_id),
+      privateNotes: privateNotes.map((item) => ({ recipeId: item.recipe_id, note: item.note })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/me/recipes/:id/tested', requireAuth, async (request, response, next) => {
+  const testedAt = typeof request.body?.testedAt === 'string' ? request.body.testedAt : '';
+  const testedDate = new Date(`${testedAt}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(testedAt) ||
+    Number.isNaN(testedDate.getTime()) ||
+    testedDate.toISOString().slice(0, 10) !== testedAt) {
+    return response.status(400).json({ error: 'Informe uma data válida no formato AAAA-MM-DD.' });
+  }
+  if (typeof request.body?.satisfied !== 'boolean') {
+    return response.status(400).json({ error: 'Informe se o resultado foi satisfatório.' });
+  }
+  try {
+    await pool.execute(
+      `INSERT INTO recipe_test_results (recipe_id, user_id, tested_at, satisfied)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE tested_at = VALUES(tested_at), satisfied = VALUES(satisfied)`,
+      [request.params.id, request.authUserId, testedAt, request.body.satisfied],
+    );
+    return response.json({ recipeId: request.params.id, testedAt, satisfied: request.body.satisfied });
+  } catch (error) {
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return response.status(404).json({ error: 'Receita não encontrada.' });
+    return next(error);
+  }
+});
+
+app.delete('/api/me/recipes/:id/tested', requireAuth, async (request, response, next) => {
+  try {
+    const [photos] = await pool.execute(
+      'SELECT file_name FROM recipe_test_photos WHERE recipe_id = ? AND user_id = ?',
+      [request.params.id, request.authUserId],
+    );
+    await pool.execute('DELETE FROM recipe_test_results WHERE recipe_id = ? AND user_id = ?', [request.params.id, request.authUserId]);
+    await Promise.all(photos.map((photo) => removeUploadedFile(photo.file_name)));
+    return response.json({ message: 'Registro de teste removido.' });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/me/recipes/:id/test-photo', requireAuth, async (request, response, next) => {
+  try {
+    const [tests] = await pool.execute(
+      'SELECT recipe_id FROM recipe_test_results WHERE recipe_id = ? AND user_id = ?',
+      [request.params.id, request.authUserId],
+    );
+    if (!tests.length) return response.status(409).json({ error: 'Registre o teste da receita antes de anexar uma foto.' });
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}, recipeTestPhotoUpload.single('photo'), async (request, response, next) => {
+  const file = request.file;
+  if (!file) return response.status(400).json({ error: 'Selecione uma foto para anexar.' });
+  let connection;
+  let transactionStarted = false;
+  let committed = false;
+  try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [previousPhotos] = await connection.execute(
+      'SELECT file_name FROM recipe_test_photos WHERE recipe_id = ? AND user_id = ? FOR UPDATE',
+      [request.params.id, request.authUserId],
+    );
+    await connection.execute(
+      `INSERT INTO recipe_test_photos (recipe_id, user_id, file_name, mime_type, file_size)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE file_name = VALUES(file_name), mime_type = VALUES(mime_type), file_size = VALUES(file_size), created_at = CURRENT_TIMESTAMP`,
+      [request.params.id, request.authUserId, file.filename, file.mimetype, file.size],
+    );
+    await connection.commit();
+    transactionStarted = false;
+    committed = true;
+    await Promise.all(previousPhotos.map((photo) => removeUploadedFile(photo.file_name)));
+    return response.status(201).json({ photoUrl: `/api/me/recipes/${request.params.id}/test-photo` });
+  } catch (error) {
+    if (transactionStarted) await connection.rollback();
+    if (!committed) await removeUploadedFile(file.filename);
+    return next(error);
+  } finally {
+    connection?.release();
+  }
+});
+
+app.get('/api/me/recipes/:id/test-photo', requireAuth, async (request, response, next) => {
+  try {
+    const [photos] = await pool.execute(
+      'SELECT file_name, mime_type FROM recipe_test_photos WHERE recipe_id = ? AND user_id = ?',
+      [request.params.id, request.authUserId],
+    );
+    if (!photos.length) return response.status(404).json({ error: 'Foto não encontrada.' });
+    return response.type(photos[0].mime_type).sendFile(join(uploadDirectory, photos[0].file_name));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.delete('/api/me/recipes/:id/test-photo', requireAuth, async (request, response, next) => {
+  try {
+    const [photos] = await pool.execute(
+      'SELECT file_name FROM recipe_test_photos WHERE recipe_id = ? AND user_id = ?',
+      [request.params.id, request.authUserId],
+    );
+    await pool.execute('DELETE FROM recipe_test_photos WHERE recipe_id = ? AND user_id = ?', [request.params.id, request.authUserId]);
+    await Promise.all(photos.map((photo) => removeUploadedFile(photo.file_name)));
+    return response.json({ message: 'Foto removida.' });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/me/recipes/:id/wishlist', requireAuth, async (request, response, next) => {
+  try {
+    await pool.execute(
+      'INSERT IGNORE INTO recipe_wishlist (recipe_id, user_id) VALUES (?, ?)',
+      [request.params.id, request.authUserId],
+    );
+    return response.json({ recipeId: request.params.id, wished: true });
+  } catch (error) {
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return response.status(404).json({ error: 'Receita não encontrada.' });
+    return next(error);
+  }
+});
+
+app.delete('/api/me/recipes/:id/wishlist', requireAuth, async (request, response, next) => {
+  try {
+    await pool.execute('DELETE FROM recipe_wishlist WHERE recipe_id = ? AND user_id = ?', [request.params.id, request.authUserId]);
+    return response.json({ recipeId: request.params.id, wished: false });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put('/api/me/recipes/:id/private-note', requireAuth, async (request, response, next) => {
+  const note = typeof request.body?.note === 'string' ? request.body.note.trim().slice(0, 2000) : '';
+  try {
+    if (!note) {
+      await pool.execute('DELETE FROM recipe_private_notes WHERE recipe_id = ? AND user_id = ?', [request.params.id, request.authUserId]);
+      return response.json({ recipeId: request.params.id, note: '' });
+    }
+    await pool.execute(
+      `INSERT INTO recipe_private_notes (recipe_id, user_id, note)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE note = VALUES(note)`,
+      [request.params.id, request.authUserId, note],
+    );
+    return response.json({ recipeId: request.params.id, note });
+  } catch (error) {
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return response.status(404).json({ error: 'Receita não encontrada.' });
     return next(error);
   }
 });
@@ -649,6 +905,28 @@ app.put('/api/me/preferred-tags', requireAuth, async (request, response, next) =
   }
 });
 
+app.put('/api/me/region', requireAuth, async (request, response, next) => {
+  const region = request.body?.region;
+  const regions = ['Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul'];
+  if (region !== null && !regions.includes(region)) {
+    return response.status(400).json({ error: 'Selecione uma região brasileira válida.' });
+  }
+  try {
+    if (region === null) {
+      await pool.execute('DELETE FROM user_preferred_regions WHERE user_id = ?', [request.authUserId]);
+    } else {
+      await pool.execute(
+        `INSERT INTO user_preferred_regions (user_id, region) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE region = VALUES(region)`,
+        [request.authUserId, region],
+      );
+    }
+    return response.json({ region });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.get('/api/recipes/recommendations', requireAuth, async (request, response, next) => {
   try {
     const [[preferredTags], [hiddenIngredients]] = await Promise.all([
@@ -659,6 +937,7 @@ app.get('/api/recipes/recommendations', requireAuth, async (request, response, n
     if (!tags.length) return response.json({ recipes: [] });
 
     const conditions = [
+      'r.original_recipe_id IS NULL',
       `EXISTS (SELECT 1 FROM recipe_tags rt WHERE rt.recipe_id = r.id AND rt.tag IN (${tags.map(() => '?').join(', ')}))`,
     ];
     const values = [...tags];
@@ -749,7 +1028,10 @@ app.get('/api/recipes/:id/substitutions', optionalAuth, async (request, response
   const ingredient = typeof request.query.ingredient === 'string' ? request.query.ingredient.trim() : '';
   if (!ingredient || ingredient.length > 160) return response.status(400).json({ error: 'Selecione um ingrediente válido.' });
   try {
-    const [recipes] = await pool.execute('SELECT id FROM recipes WHERE id = ?', [request.params.id]);
+    const [recipes] = await pool.execute(
+      'SELECT id FROM recipes WHERE id = ? AND (original_recipe_id IS NULL OR user_id = ?)',
+      [request.params.id, request.authUserId ?? null],
+    );
     if (!recipes.length) return response.status(404).json({ error: 'Receita não encontrada.' });
     const [ingredients] = await pool.execute(
       `SELECT name, quantity, substitute_name AS substituteName, substitute_quantity AS substituteQuantity
@@ -940,6 +1222,101 @@ app.delete('/api/me/shopping-items/:id', requireAuth, async (request, response, 
   }
 });
 
+app.get('/api/me/history', requireAuth, async (request, response, next) => {
+  try {
+    const [items] = await pool.execute(
+      `SELECT a.id, a.recipe_id, a.action, a.occurred_at, r.title
+       FROM recipe_activity a
+       JOIN recipes r ON r.id = a.recipe_id
+       WHERE a.user_id = ? ORDER BY a.occurred_at DESC LIMIT 500`,
+      [request.authUserId],
+    );
+    return response.json({
+      history: items.map((item) => ({
+        id: item.id,
+        recipeId: item.recipe_id,
+        title: item.title,
+        action: item.action,
+        occurredAt: item.occurred_at,
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/me/recipes/import', requireAuth, async (request, response, next) => {
+  const rows = request.body?.recipes;
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 25) {
+    return response.status(400).json({ error: 'Selecione de 1 a 25 receitas para importar.' });
+  }
+  const recipes = rows.map(validateRecipePayload);
+  const invalidIndex = recipes.findIndex((recipe) => !recipe);
+  if (invalidIndex !== -1) {
+    return response.status(400).json({ error: `A receita ${invalidIndex + 1} contém campos inválidos.` });
+  }
+
+  const connection = await pool.getConnection();
+  let transactionStarted = false;
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
+    for (const recipe of recipes) {
+      await insertRecipeRows(connection, randomUUID(), request.authUserId, recipe);
+    }
+    await connection.commit();
+    transactionStarted = false;
+    return response.status(201).json({ importedCount: recipes.length });
+  } catch (error) {
+    if (transactionStarted) await connection.rollback();
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+app.get('/api/me/recipes/export', requireAuth, async (request, response, next) => {
+  try {
+    const [recipes] = await pool.execute(
+      `SELECT id, original_recipe_id, title, description, prep_time_minutes, servings, difficulty, created_at
+       FROM recipes WHERE user_id = ? ORDER BY created_at DESC`,
+      [request.authUserId],
+    );
+    const exported = await Promise.all(recipes.map(async (recipe) => {
+      const [[ingredients], [tags], [steps]] = await Promise.all([
+        pool.execute('SELECT name, quantity, substitute_name, substitute_quantity, position FROM recipe_ingredients WHERE recipe_id = ? ORDER BY position', [recipe.id]),
+        pool.execute('SELECT tag FROM recipe_tags WHERE recipe_id = ? ORDER BY tag', [recipe.id]),
+        pool.execute('SELECT instruction, position FROM recipe_steps WHERE recipe_id = ? ORDER BY position', [recipe.id]),
+      ]);
+      return {
+        id: recipe.id,
+        originalRecipeId: recipe.original_recipe_id,
+        title: recipe.title,
+        description: recipe.description,
+        prepTimeMinutes: recipe.prep_time_minutes,
+        servings: recipe.servings,
+        difficulty: recipe.difficulty,
+        ingredients: ingredients.map((ingredient) => ({
+          name: ingredient.name,
+          quantity: ingredient.quantity,
+          substituteName: ingredient.substitute_name,
+          substituteQuantity: ingredient.substitute_quantity,
+          position: ingredient.position,
+        })),
+        tags: tags.map((item) => item.tag),
+        steps: steps.map((step) => ({ instruction: step.instruction, position: step.position })),
+        createdAt: recipe.created_at,
+      };
+    }));
+    return response.json({
+      exportedAt: new Date().toISOString(),
+      recipes: exported,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.get('/api/recipes/mine', requireAuth, async (request, response, next) => {
   try {
     const [recipes] = await pool.execute(
@@ -987,9 +1364,76 @@ app.get('/api/recipes/:id', optionalAuth, async (request, response, next) => {
   try {
     const recipe = await getRecipeDetails(request.params.id, request.authUserId);
     if (!recipe) return response.status(404).json({ error: 'Receita não encontrada.' });
+    if (request.authUserId) {
+      await pool.execute(
+        'INSERT INTO recipe_activity (id, recipe_id, user_id, action) VALUES (?, ?, ?, ?)',
+        [randomUUID(), request.params.id, request.authUserId, 'view'],
+      );
+    }
     return response.json({ recipe });
   } catch (error) {
     return next(error);
+  }
+});
+
+app.post('/api/recipes/:id/clone', requireAuth, async (request, response, next) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [recipes] = await connection.execute(
+      'SELECT id, title, description, prep_time_minutes, servings, difficulty FROM recipes WHERE id = ?',
+      [request.params.id],
+    );
+    if (!recipes.length) {
+      await connection.rollback();
+      return response.status(404).json({ error: 'Receita não encontrada.' });
+    }
+    const source = recipes[0];
+    const cloneId = randomUUID();
+    const suffix = ' (cópia)';
+    const title = `${source.title}${suffix}`.slice(0, 140);
+    await connection.execute(
+      'INSERT INTO recipes (id, user_id, original_recipe_id, title, description, prep_time_minutes, servings, difficulty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [cloneId, request.authUserId, source.id, title, source.description, source.prep_time_minutes, source.servings, source.difficulty],
+    );
+    const [[ingredients], [tags], [steps], [media]] = await Promise.all([
+      connection.execute('SELECT name, quantity, substitute_name, substitute_quantity FROM recipe_ingredients WHERE recipe_id = ? ORDER BY position', [source.id]),
+      connection.execute('SELECT tag FROM recipe_tags WHERE recipe_id = ?', [source.id]),
+      connection.execute('SELECT instruction FROM recipe_steps WHERE recipe_id = ? ORDER BY position', [source.id]),
+      connection.execute('SELECT media_type, file_name, mime_type, file_size FROM recipe_media WHERE recipe_id = ?', [source.id]),
+    ]);
+    for (const [position, ingredient] of ingredients.entries()) {
+      await connection.execute(
+        'INSERT INTO recipe_ingredients (id, recipe_id, name, quantity, substitute_name, substitute_quantity, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [randomUUID(), cloneId, ingredient.name, ingredient.quantity, ingredient.substitute_name, ingredient.substitute_quantity, position],
+      );
+    }
+    for (const tag of tags) {
+      await connection.execute('INSERT INTO recipe_tags (recipe_id, tag) VALUES (?, ?)', [cloneId, tag.tag]);
+    }
+    for (const [position, step] of steps.entries()) {
+      await connection.execute(
+        'INSERT INTO recipe_steps (id, recipe_id, instruction, position) VALUES (?, ?, ?, ?)',
+        [randomUUID(), cloneId, step.instruction, position],
+      );
+    }
+    for (const item of media) {
+      await connection.execute(
+        'INSERT INTO recipe_media (id, recipe_id, media_type, file_name, mime_type, file_size) VALUES (?, ?, ?, ?, ?, ?)',
+        [randomUUID(), cloneId, item.media_type, item.file_name, item.mime_type, item.file_size],
+      );
+    }
+    await connection.execute(
+      'INSERT INTO recipe_activity (id, recipe_id, user_id, action) VALUES (?, ?, ?, ?)',
+      [randomUUID(), cloneId, request.authUserId, 'clone'],
+    );
+    await connection.commit();
+    return response.status(201).json({ id: cloneId, originalRecipeId: source.id });
+  } catch (error) {
+    await connection.rollback();
+    return next(error);
+  } finally {
+    connection.release();
   }
 });
 
@@ -1003,25 +1447,7 @@ app.post('/api/recipes', requireAuth, async (request, response, next) => {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    await connection.execute(
-      'INSERT INTO recipes (id, user_id, title, description, prep_time_minutes, servings, difficulty) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [recipeId, request.authUserId, recipe.title, recipe.description, recipe.prepTimeMinutes, recipe.servings, recipe.difficulty],
-    );
-    for (const [position, ingredient] of recipe.ingredients.entries()) {
-      await connection.execute(
-        'INSERT INTO recipe_ingredients (id, recipe_id, name, quantity, substitute_name, substitute_quantity, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [randomUUID(), recipeId, ingredient.name, ingredient.quantity, ingredient.substituteName || null, ingredient.substituteQuantity || null, position],
-      );
-    }
-    for (const tag of recipe.tags) {
-      await connection.execute('INSERT INTO recipe_tags (recipe_id, tag) VALUES (?, ?)', [recipeId, tag]);
-    }
-    for (const [position, instruction] of recipe.steps.entries()) {
-      await connection.execute(
-        'INSERT INTO recipe_steps (id, recipe_id, instruction, position) VALUES (?, ?, ?, ?)',
-        [randomUUID(), recipeId, instruction, position],
-      );
-    }
+    await insertRecipeRows(connection, recipeId, request.authUserId, recipe);
     await connection.commit();
     return response.status(201).json({ id: recipeId });
   } catch (error) {
@@ -1066,6 +1492,10 @@ app.put('/api/recipes/:id', requireAuth, async (request, response, next) => {
         [randomUUID(), request.params.id, instruction, position],
       );
     }
+    await connection.execute(
+      'INSERT INTO recipe_activity (id, recipe_id, user_id, action) VALUES (?, ?, ?, ?)',
+      [randomUUID(), request.params.id, request.authUserId, 'edit'],
+    );
     await connection.commit();
     transactionStarted = false;
     return response.status(204).end();
@@ -1083,9 +1513,14 @@ app.delete('/api/recipes/:id', requireAuth, async (request, response, next) => {
       'SELECT m.file_name FROM recipe_media m JOIN recipes r ON r.id = m.recipe_id WHERE r.id = ? AND r.user_id = ?',
       [request.params.id, request.authUserId],
     );
+    const [testPhotos] = await pool.execute(
+      'SELECT p.file_name FROM recipe_test_photos p JOIN recipes r ON r.id = p.recipe_id WHERE r.id = ? AND r.user_id = ?',
+      [request.params.id, request.authUserId],
+    );
     const [result] = await pool.execute('DELETE FROM recipes WHERE id = ? AND user_id = ?', [request.params.id, request.authUserId]);
     if (!result.affectedRows) return response.status(404).json({ error: 'Receita não encontrada.' });
     await Promise.all(media.map((item) => new Promise((resolve) => unlink(join(uploadDirectory, item.file_name), resolve))));
+    await Promise.all(testPhotos.map((item) => removeUploadedFile(item.file_name)));
     return response.status(204).end();
   } catch (error) {
     return next(error);
@@ -1341,6 +1776,33 @@ await pool.query(`CREATE TABLE IF NOT EXISTS user_preferred_tags (
   tag VARCHAR(40) NOT NULL,
   PRIMARY KEY (user_id, tag),
   CONSTRAINT fk_user_preferred_tags_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+)`);
+await pool.query(`CREATE TABLE IF NOT EXISTS recipe_test_results (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  tested_at DATE NOT NULL,
+  satisfied BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_test_results_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_test_results_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_recipe_test_results_user (user_id, tested_at)
+)`);
+await pool.query(`CREATE TABLE IF NOT EXISTS recipe_test_photos (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_test_photos_test FOREIGN KEY (recipe_id, user_id)
+    REFERENCES recipe_test_results(recipe_id, user_id) ON DELETE CASCADE
+)`);
+await pool.query(`CREATE TABLE IF NOT EXISTS user_preferred_regions (
+  user_id CHAR(36) NOT NULL PRIMARY KEY,
+  region ENUM('Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul') NOT NULL,
+  CONSTRAINT fk_user_preferred_regions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 )`);
 
 app.listen(port, () => console.log(`Sabores da Terra API listening on port ${port}`));

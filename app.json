@@ -3,7 +3,7 @@
     "name": "SaboresDaTerra",
     "slug": "SaboresDaTerra",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "saboresdaterra",
     "userInterfaceStyle": "automatic",
@@ -41,7 +41,6 @@
         }
       ],
       "expo-secure-store",
-      "expo-notifications",
       [
         "expo-audio",
         {
@@ -57,7 +56,8 @@
         }
       ],
       "expo-video",
-      "expo-asset"
+      "expo-asset",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

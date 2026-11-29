@@ -9,7 +9,6 @@ import { useAppState } from '@/components/app-state';
 import { AppIcon } from '@/components/app-icon';
 import { RecipeImage } from '@/components/recipe-image';
 import { getRecipeMediaUrl, getRecommendations, searchRecipes, type RecipeSummary, type RecommendedRecipe } from '@/services/auth-api';
-import { cancelDailyRecipeSuggestions, hasDailyRecipeSuggestion, scheduleDailyRecipeSuggestion } from '@/services/recipe-notifications';
 import { appStyles } from '@/styles/app.styles';
 
 export default function AppHomeScreen() {
@@ -19,7 +18,6 @@ export default function AppHomeScreen() {
   const [recommendedRecipes, setRecommendedRecipes] = useState<RecommendedRecipe[]>([]);
   const [recommendedForUser, setRecommendedForUser] = useState<string | null>(null);
   const [recommendationError, setRecommendationError] = useState('');
-  const [notificationSyncError, setNotificationSyncError] = useState('');
   const [loadError, setLoadError] = useState('');
   const allRecipesList = useRef<ScrollViewInstance>(null);
   const [allRecipesListWidth, setAllRecipesListWidth] = useState(0);
@@ -39,20 +37,11 @@ export default function AppHomeScreen() {
     if (!user || personalDataLoading || personalDataError) return;
     let active = true;
     getRecommendations()
-      .then(async (items) => {
+      .then((items) => {
         if (active) {
           setRecommendedRecipes(items);
           setRecommendedForUser(user.id);
           setRecommendationError('');
-        }
-        try {
-          if (await hasDailyRecipeSuggestion()) {
-            if (items[0]) await scheduleDailyRecipeSuggestion(items[0]);
-            else await cancelDailyRecipeSuggestions();
-          }
-          if (active) setNotificationSyncError('');
-        } catch (notificationError) {
-          if (active) setNotificationSyncError(notificationError instanceof Error ? notificationError.message : 'Não foi possível atualizar a sugestão diária.');
         }
       })
       .catch((error: unknown) => {
@@ -138,7 +127,6 @@ export default function AppHomeScreen() {
           ) : null}
           {user && preferredTags.length === 0 ? <Text style={appStyles.emptyState}>Escolha suas preferências no perfil para personalizar as recomendações.</Text> : null}
           {recommendationError ? <Text accessibilityRole="alert" style={appStyles.emptyState}>{recommendationError}</Text> : null}
-          {notificationSyncError ? <Text accessibilityRole="alert" style={appStyles.emptyState}>{notificationSyncError}</Text> : null}
           {user && preferredTags.length > 0 && hasCurrentRecommendations && !recommendationError && recommendedRecipes.length === 0
             ? <Text style={appStyles.emptyState}>Ainda não há receitas compatíveis com suas preferências e restrições.</Text>
             : null}

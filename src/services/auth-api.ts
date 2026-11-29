@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as SecureStore from 'expo-secure-store';
 
 import { getOfflineRecipe } from '@/services/offline-recipes';
+import type { BrazilianRegion } from '@/constants/seasonality';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 const AUTH_TOKEN_KEY = 'sabores-da-terra-auth-token';
@@ -60,6 +61,7 @@ export type RecipeMedia = {
 export type Recipe = UserRecipe & {
   author: string;
   authorId: string;
+  originalRecipeId?: string | null;
   comments: RecipeComment[];
   reviews: RecipeReview[];
   userReview: { rating: number; comment: string } | null;
@@ -92,6 +94,7 @@ export type PersonalRecipeState = {
   shoppingItems: ShoppingListItem[];
   hiddenIngredients: string[];
   preferredTags: string[];
+  region: BrazilianRegion | null;
 };
 
 export type RecommendedRecipe = RecipeSummary & { reason: string };
@@ -215,6 +218,7 @@ export async function getCurrentUser() {
   if (!response.ok) throw new Error(result.error ?? 'Não foi possível validar sua sessão.');
   const user = result.user as AuthUser;
   await storeCachedUser(user);
+  if (typeof result.token === 'string') await storeToken(result.token);
   return user;
 }
 
@@ -300,6 +304,63 @@ export async function deleteRecipe(recipeId: string) {
   if (!response.ok) throw new Error(result.error ?? 'Não foi possível excluir a receita.');
 }
 
+export async function cloneRecipe(recipeId: string) {
+  const response = await authenticatedFetch(`/api/recipes/${encodeURIComponent(recipeId)}/clone`, { method: 'POST' });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível clonar a receita.');
+  return result as { id: string; originalRecipeId: string };
+}
+
+export type RecipeActivity = {
+  id: string;
+  recipeId: string;
+  title: string;
+  action: 'view' | 'edit' | 'clone';
+  occurredAt: string;
+};
+
+export async function getRecipeHistory() {
+  const response = await authenticatedFetch('/api/me/history');
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível carregar o histórico.');
+  return result.history as RecipeActivity[];
+}
+
+export type RecipeExport = {
+  exportedAt: string;
+  recipes: {
+    id: string;
+    originalRecipeId: string | null;
+    title: string;
+    description: string;
+    prepTimeMinutes: number;
+    servings: number;
+    difficulty: string;
+    ingredients: { name: string; quantity: string; substituteName: string | null; substituteQuantity: string | null; position: number }[];
+    tags: string[];
+    steps: { instruction: string; position: number }[];
+    createdAt: string;
+  }[];
+};
+
+export async function exportMyRecipes() {
+  const response = await authenticatedFetch('/api/me/recipes/export');
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível exportar suas receitas.');
+  return result as RecipeExport;
+}
+
+export async function importMyRecipes(recipes: RecipeInput[]) {
+  const response = await authenticatedFetch('/api/me/recipes/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipes }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível importar as receitas.');
+  return result as { importedCount: number };
+}
+
 export async function uploadRecipeMedia(recipeId: string, media: { image?: RecipeMediaUpload; audio?: RecipeMediaUpload; video?: RecipeMediaUpload }) {
   for (const field of ['image', 'audio', 'video'] as const) {
     const asset = media[field];
@@ -359,6 +420,7 @@ export async function searchRecipes(filters: {
   tags?: string[];
   tagQuery?: string;
   excludeHidden?: boolean;
+  includePreferredTags?: string[];
 }) {
   const params = new URLSearchParams();
   if (filters.query?.trim()) params.set('q', filters.query.trim());
@@ -366,6 +428,7 @@ export async function searchRecipes(filters: {
   if (filters.difficulty && filters.difficulty !== 'Qualquer') params.set('difficulty', filters.difficulty);
   if (filters.diet) params.set('diet', filters.diet);
   filters.tags?.forEach((tag) => params.append('tag', tag));
+  filters.includePreferredTags?.forEach((tag) => params.append('preferredTag', tag));
   if (filters.tagQuery?.trim()) params.set('tagQuery', filters.tagQuery.trim());
   if (filters.excludeHidden) params.set('excludeHidden', 'true');
   const query = params.toString();
@@ -589,4 +652,114 @@ export async function reportRecipe(input: {
 
 export function getRecipeMediaUrl(path: string) {
   return `${API_URL}${path}`;
+}
+
+export type TestedRecipe = { recipeId: string; testedAt: string; satisfied: boolean; photoUrl?: string | null };
+export type KitchenState = {
+  testedRecipes: TestedRecipe[];
+  wishlistRecipeIds: string[];
+  privateNotes: { recipeId: string; note: string }[];
+};
+
+export async function getKitchenState() {
+  const response = await authenticatedFetch('/api/me/kitchen');
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível carregar sua cozinha pessoal.');
+  return result as KitchenState;
+}
+
+export async function saveTestedRecipe(recipeId: string, testedAt: string, satisfied: boolean) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/tested`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ testedAt, satisfied }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível registrar o teste.');
+  return result as TestedRecipe;
+}
+
+export async function uploadTestPhoto(recipeId: string, asset: RecipeMediaUpload) {
+  if (Platform.OS === 'web') {
+    const form = new FormData();
+    if (asset.file) form.append('photo', asset.file, asset.name);
+    else {
+      const fileResponse = await fetch(asset.uri);
+      if (!fileResponse.ok) throw new Error('Não foi possível ler a foto selecionada.');
+      form.append('photo', await fileResponse.blob(), asset.name);
+    }
+    const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/test-photo`, { method: 'POST', body: form });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error ?? 'Não foi possível salvar a foto do teste.');
+    return result as { photoUrl: string };
+  }
+
+  const token = await getToken();
+  if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
+  let uploadResponse: FileSystem.FileSystemUploadResult;
+  try {
+    uploadResponse = await FileSystem.uploadAsync(`${API_URL}/api/me/recipes/${encodeURIComponent(recipeId)}/test-photo`, asset.uri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: 'photo',
+      mimeType: asset.type,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch (error) {
+    throw new Error(`Não foi possível enviar a foto do teste: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const result = JSON.parse(uploadResponse.body || '{}');
+  if (uploadResponse.status < 200 || uploadResponse.status >= 300) {
+    throw new Error(result.error ?? 'Não foi possível salvar a foto do teste.');
+  }
+  return result as { photoUrl: string };
+}
+
+export async function removeTestPhoto(recipeId: string) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/test-photo`, { method: 'DELETE' });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível remover a foto do teste.');
+}
+
+export async function getAuthenticatedMediaSource(path: string) {
+  const token = await getToken();
+  if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
+  return { uri: `${API_URL}${path}`, headers: { Authorization: `Bearer ${token}` } };
+}
+
+export async function removeTestedRecipe(recipeId: string) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/tested`, { method: 'DELETE' });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? 'Não foi possível remover o registro.');
+  }
+}
+
+export async function setRecipeWishlist(recipeId: string, wished: boolean) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/wishlist`, { method: wished ? 'PUT' : 'DELETE' });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível atualizar a lista de desejos.');
+  return result as { recipeId: string; wished: boolean };
+}
+
+export async function savePrivateRecipeNote(recipeId: string, note: string) {
+  const response = await authenticatedFetch(`/api/me/recipes/${encodeURIComponent(recipeId)}/private-note`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível salvar a nota privada.');
+  return result as { recipeId: string; note: string };
+}
+
+export async function setPreferredRegion(region: BrazilianRegion | null) {
+  const response = await authenticatedFetch('/api/me/region', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ region }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'Não foi possível salvar sua região.');
+  return result as { region: BrazilianRegion | null };
 }

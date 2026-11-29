@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppIcon } from '@/components/app-icon';
 import { useAppState } from '@/components/app-state';
 import { homeStyles } from '@/styles/home.styles';
 
@@ -23,21 +24,26 @@ export default function HomeScreen() {
     <View style={homeStyles.container}>
       <SafeAreaView style={homeStyles.safeArea}>
         <View style={homeStyles.content}>
-          <Text style={homeStyles.eyebrow}>CULINÁRIA CONSCIENTE</Text>
+          <View style={homeStyles.mark}><AppIcon name="chef-hat" size={35} color="#FCFAF5" /></View>
+          <Text style={homeStyles.eyebrow}>CULINÁRIA COM RAÍZES</Text>
           <Text style={homeStyles.title}>Sabores da Terra</Text>
           <Text style={homeStyles.description}>
-            Receitas de estação, feitas com{ '\n' }ingredientes que vêm da horta e da{ '\n' }memória.
+            Receitas de estação, ingredientes de verdade e histórias que passam de cozinha em cozinha.
           </Text>
+          <View style={homeStyles.divider} />
         </View>
 
         <View style={homeStyles.actions}>
           <Pressable style={homeStyles.primaryButton} onPress={() => router.push('/login')}>
             <Text style={homeStyles.primaryButtonLabel}>ENTRAR</Text>
           </Pressable>
-          <Pressable onPress={() => void continueAsVisitor()}>
-            <Text style={homeStyles.accountLink}>Continuar como visitante</Text>
+          <Pressable style={homeStyles.secondaryButton} onPress={() => router.push('/signup')}>
+            <Text style={homeStyles.secondaryButtonLabel}>CRIAR MINHA CONTA</Text>
           </Pressable>
-          {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+          <Pressable onPress={() => void continueAsVisitor()}>
+            <Text style={homeStyles.accountLink}>Explorar como visitante</Text>
+          </Pressable>
+          {error ? <Text accessibilityRole="alert" style={homeStyles.error}>{error}</Text> : null}
         </View>
       </SafeAreaView>
     </View>

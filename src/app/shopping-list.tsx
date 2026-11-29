@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppState } from '@/components/app-state';
@@ -20,6 +20,20 @@ export default function ShoppingListScreen() {
       setNewItem('');
     } catch (addError) {
       setError(addError instanceof Error ? addError.message : 'Não foi possível adicionar o item.');
+    }
+  }
+
+  async function handleExport() {
+    if (!shoppingItems.length) {
+      setError('Adicione pelo menos um item antes de exportar.');
+      return;
+    }
+    const text = ['Lista de compras - Sabores da Terra', ...shoppingItems.map((item) => `${item.completed ? '[x]' : '[ ]'} ${item.name}`)].join('\n');
+    try {
+      await Share.share({ title: 'Lista de compras', message: text });
+      setError('');
+    } catch (shareError) {
+      setError(shareError instanceof Error ? shareError.message : 'Não foi possível compartilhar a lista.');
     }
   }
 
@@ -85,7 +99,7 @@ export default function ShoppingListScreen() {
           </View> : null}
         </ScrollView>
 
-        {user ? <Pressable style={styles.exportButton}>
+        {user ? <Pressable accessibilityRole="button" onPress={() => void handleExport()} style={styles.exportButton}>
           <AppIcon name="download" size={19} color="#FCFAF5" />
           <Text style={styles.exportText}>Exportar lista</Text>
         </Pressable> : null}

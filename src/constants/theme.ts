@@ -13,18 +13,18 @@ export const Colors = {
   clay: '#C9704D',
   muted: '#8A8A8A',
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#20251F',
+    background: '#FAF8F1',
+    backgroundElement: '#EEF0E8',
+    backgroundSelected: '#DDE7D8',
+    textSecondary: '#6F766D',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F6F4ED',
+    background: '#17231B',
+    backgroundElement: '#243129',
+    backgroundSelected: '#334538',
+    textSecondary: '#C1C9BF',
   },
 } as const;
 

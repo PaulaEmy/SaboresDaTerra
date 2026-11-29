@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNetworkState } from 'expo-network';
 
+import type { BrazilianRegion } from '@/constants/seasonality';
 import {
   addRecipeToList as addRecipeToListRequest,
   addShoppingItem as addShoppingItemRequest,
@@ -14,6 +15,7 @@ import {
   removeRecipeFromList as removeRecipeFromListRequest,
   setRecipeSaved as setRecipeSavedRequest,
   setHiddenIngredients as setHiddenIngredientsRequest,
+  setPreferredRegion as setPreferredRegionRequest,
   setPreferredTags as setPreferredTagsRequest,
   updateShoppingItem as updateShoppingItemRequest,
   type AuthUser,
@@ -34,6 +36,7 @@ type AppStateValue = {
   shoppingItems: ShoppingListItem[];
   hiddenIngredients: string[];
   preferredTags: string[];
+  region: BrazilianRegion | null;
   offlineRecipes: Recipe[];
   savedRecipeIds: string[];
   savedLists: SavedRecipeList[];
@@ -41,6 +44,7 @@ type AppStateValue = {
   addIngredients: (ingredients: string[]) => Promise<void>;
   setHiddenIngredients: (ingredients: string[]) => Promise<void>;
   setPreferredTags: (tags: string[]) => Promise<void>;
+  setPreferredRegion: (region: BrazilianRegion | null) => Promise<void>;
   saveRecipeOffline: (recipe: Recipe) => Promise<void>;
   removeOfflineRecipe: (recipeId: string) => Promise<void>;
   toggleSavedRecipe: (recipeId: string, saved?: boolean) => Promise<void>;
@@ -67,6 +71,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [shoppingItems, setShoppingItems] = useState<ShoppingListItem[]>([]);
   const [hiddenIngredients, setHiddenIngredientsState] = useState<string[]>([]);
   const [preferredTags, setPreferredTagsState] = useState<string[]>([]);
+  const [region, setRegionState] = useState<BrazilianRegion | null>(null);
   const [offlineRecipes, setOfflineRecipes] = useState<Recipe[]>([]);
   const [offlineRecipesOwnerId, setOfflineRecipesOwnerId] = useState<string | null>(null);
   const [savedRecipeIds, setSavedRecipeIds] = useState<string[]>([]);
@@ -102,7 +107,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     let active = true;
     const state = user
       ? getPersonalRecipeState()
-      : Promise.resolve({ savedRecipeIds: [], savedLists: [], shoppingItems: [], hiddenIngredients: [], preferredTags: [] });
+      : Promise.resolve({ savedRecipeIds: [], savedLists: [], shoppingItems: [], hiddenIngredients: [], preferredTags: [], region: null });
     state
       .then((data) => {
         if (!active) return;
@@ -111,6 +116,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setShoppingItems(data.shoppingItems);
         setHiddenIngredientsState(data.hiddenIngredients);
         setPreferredTagsState(data.preferredTags);
+        setRegionState(data.region);
         setPersonalDataError('');
         setPersonalDataReadyForUser(user?.id ?? null);
       })
@@ -174,6 +180,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     shoppingItems,
     hiddenIngredients,
     preferredTags,
+    region,
     offlineRecipes: offlineRecipesOwnerId === user?.id ? offlineRecipes : [],
     savedRecipeIds,
     savedLists,
@@ -196,6 +203,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!user) throw new Error('Entre na sua conta para configurar suas preferências.');
       const savedTags = await setPreferredTagsRequest(tags);
       setPreferredTagsState(savedTags);
+    },
+    setPreferredRegion: async (preferredRegion) => {
+      if (!user) throw new Error('Entre na sua conta para configurar sua região.');
+      const saved = await setPreferredRegionRequest(preferredRegion);
+      setRegionState(saved.region);
     },
     saveRecipeOffline: async (recipe) => {
       if (!user) throw new Error('Entre na sua conta para salvar receitas offline.');
@@ -269,7 +281,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setOfflineRecipesOwnerId(null);
       setAuthError('');
     },
-  }), [authError, authLoading, hiddenIngredients, isOnline, offlineRecipes, offlineRecipesOwnerId, offlineSyncError, personalDataError, personalDataReadyForUser, preferredTags, savedLists, savedRecipeIds, shoppingItems, user]);
+  }), [authError, authLoading, hiddenIngredients, isOnline, offlineRecipes, offlineRecipesOwnerId, offlineSyncError, personalDataError, personalDataReadyForUser, preferredTags, region, savedLists, savedRecipeIds, shoppingItems, user]);
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

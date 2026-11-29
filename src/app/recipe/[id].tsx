@@ -2,13 +2,39 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 
 import { useAppState } from '@/components/app-state';
 import { AppIcon } from '@/components/app-icon';
 import { RecipeImage } from '@/components/recipe-image';
-import { addRecipeComment, deleteRecipeRating, getIngredientSubstitutions, getRecipe, getRecipeMediaUrl, reportRecipe, saveRecipeRating, type IngredientSubstitution, type Recipe, type RecipeMedia, type RecipeReview } from '@/services/auth-api';
+import { getSeasonalStatus } from '@/constants/seasonality';
+import {
+  addRecipeComment,
+  cloneRecipe,
+  deleteRecipeRating,
+  getIngredientSubstitutions,
+  getKitchenState,
+  getAuthenticatedMediaSource,
+  getRecipe,
+  getRecipeMediaUrl,
+  removeTestedRecipe,
+  removeTestPhoto,
+  reportRecipe,
+  savePrivateRecipeNote,
+  saveRecipeRating,
+  saveTestedRecipe,
+  setRecipeWishlist,
+  uploadTestPhoto,
+  type IngredientSubstitution,
+  type Recipe,
+  type RecipeMedia,
+  type RecipeMediaUpload,
+  type RecipeReview,
+  type TestedRecipe,
+} from '@/services/auth-api';
+import { estimateRecipeNutrition } from '@/services/recipe-nutrition';
 import { recipeStyles as styles } from '@/styles/recipe.styles';
 
 type Tab = 'ingredients' | 'steps' | 'comments';
@@ -16,7 +42,7 @@ const reportReasons = ['Conteúdo ofensivo', 'Informação incorreta', 'Imagem i
 
 export default function RecipeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user, hiddenIngredients, offlineRecipes, saveRecipeOffline, removeOfflineRecipe, addIngredient, addIngredients, toggleSavedRecipe, savedRecipeIds, savedLists, saveRecipeToList } = useAppState();
+  const { user, hiddenIngredients, region, offlineRecipes, saveRecipeOffline, removeOfflineRecipe, addIngredient, addIngredients, toggleSavedRecipe, savedRecipeIds, savedLists, saveRecipeToList } = useAppState();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,11 +66,21 @@ export default function RecipeDetailScreen() {
   const [substitutionVisible, setSubstitutionVisible] = useState(false);
   const [savingOffline, setSavingOffline] = useState(false);
   const [ratingComment, setRatingComment] = useState('');
+  const [kitchenModal, setKitchenModal] = useState<'test' | 'note' | null>(null);
+  const [testedRecipe, setTestedRecipe] = useState<TestedRecipe | null>(null);
+  const [testedAt, setTestedAt] = useState(new Date().toISOString().slice(0, 10));
+  const [satisfied, setSatisfied] = useState(true);
+  const [wished, setWished] = useState(false);
+  const [privateNote, setPrivateNote] = useState('');
+  const [selectedTestPhoto, setSelectedTestPhoto] = useState<RecipeMediaUpload | null>(null);
+  const [testPhotoSource, setTestPhotoSource] = useState<{ uri: string; headers: Record<string, string>; photoUrl: string; userId: string } | null>(null);
+  const [cloning, setCloning] = useState(false);
   const isSaved = recipe ? savedRecipeIds.includes(recipe.id) : false;
   const isOfflineSaved = recipe ? offlineRecipes.some((item) => item.id === recipe.id) : false;
   const isRecipeAuthor = recipe?.authorId === user?.id;
   const coverImage = recipe?.media.find((item) => item.type === 'image');
   const averageRating = recipe?.averageRating?.toFixed(1) ?? '—';
+  const nutrition = recipe ? estimateRecipeNutrition(recipe.ingredients, recipe.servings) : null;
 
   useEffect(() => {
     let active = true;
@@ -54,6 +90,39 @@ export default function RecipeDetailScreen() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, user?.id]);
+
+  useEffect(() => {
+    if (!user || !id) return;
+    let active = true;
+    getKitchenState()
+      .then((state) => {
+        if (!active) return;
+        setWished(state.wishlistRecipeIds.includes(id));
+        const test = state.testedRecipes.find((item) => item.recipeId === id) ?? null;
+        setTestedRecipe(test);
+        if (test) setTestedAt(test.testedAt);
+        setSatisfied(test?.satisfied ?? true);
+        setPrivateNote(state.privateNotes.find((item) => item.recipeId === id)?.note ?? '');
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar sua cozinha pessoal.');
+      });
+    return () => { active = false; };
+  }, [id, user]);
+
+  const testedPhotoUrl = testedRecipe?.photoUrl;
+  const currentTestPhotoSource = user && testPhotoSource !== null && testPhotoSource.photoUrl === testedPhotoUrl && testPhotoSource.userId === user.id
+    ? testPhotoSource
+    : null;
+
+  useEffect(() => {
+    if (!user || !testedPhotoUrl) return;
+    let active = true;
+    getAuthenticatedMediaSource(testedPhotoUrl)
+      .then((source) => { if (active) setTestPhotoSource({ ...source, photoUrl: testedPhotoUrl, userId: user.id }); })
+      .catch((loadError: unknown) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar a foto do teste.'); });
+    return () => { active = false; };
+  }, [testedPhotoUrl, user]);
 
   const restrictionMatches = recipe?.ingredients.filter((recipeIngredient) =>
     hiddenIngredients.some((restrictedIngredient) =>
@@ -151,6 +220,134 @@ export default function RecipeDetailScreen() {
     }
   }
 
+  async function toggleWishlist() {
+    if (!recipe || !user) {
+      router.push('/login');
+      return;
+    }
+    try {
+      await setRecipeWishlist(recipe.id, !wished);
+      setWished((current) => !current);
+      setFeedbackMessage(wished ? 'Receita removida da lista de desejos.' : 'Receita adicionada à lista de desejos.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível atualizar a lista de desejos.');
+    }
+  }
+
+  async function handleClone() {
+    if (!recipe || !user || cloning) {
+      if (!user) router.push('/login');
+      return;
+    }
+    setCloning(true);
+    setError('');
+    try {
+      const cloned = await cloneRecipe(recipe.id);
+      router.replace({ pathname: '/recipe/[id]', params: { id: cloned.id } });
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível clonar a receita.');
+    } finally {
+      setCloning(false);
+    }
+  }
+
+  async function handleShare() {
+    if (!recipe) return;
+    try {
+      await Share.share({
+        title: recipe.title,
+        message: `${recipe.title}\n${recipe.description}\n${recipe.prepTimeMinutes} min · ${recipe.difficulty} · ${recipe.servings} porções`,
+      });
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível compartilhar a receita.');
+    }
+  }
+
+  async function submitTestResult() {
+    if (!recipe) return;
+    try {
+      const result = await saveTestedRecipe(recipe.id, testedAt, satisfied);
+      const savedTest = selectedTestPhoto
+        ? { ...result, photoUrl: (await uploadTestPhoto(recipe.id, selectedTestPhoto)).photoUrl }
+        : { ...result, photoUrl: testedRecipe?.photoUrl ?? null };
+      setTestedRecipe(savedTest);
+      setSelectedTestPhoto(null);
+      setKitchenModal(null);
+      setFeedbackMessage('Teste registrado na sua cozinha pessoal.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível registrar o teste.');
+    }
+  }
+
+  async function chooseTestPhoto() {
+    setError('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError('Permita o acesso às fotos para anexar o resultado do teste.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      setSelectedTestPhoto({
+        uri: asset.uri,
+        name: asset.fileName ?? `teste-${Date.now()}.jpg`,
+        type: asset.mimeType ?? 'image/jpeg',
+        file: asset.file,
+      });
+    } catch (photoError) {
+      setError(photoError instanceof Error ? photoError.message : 'Não foi possível escolher a foto do teste.');
+    }
+  }
+
+  async function deleteTestPhoto() {
+    if (!recipe) return;
+    try {
+      await removeTestPhoto(recipe.id);
+      setTestedRecipe((current) => current ? { ...current, photoUrl: null } : current);
+      setTestPhotoSource(null);
+      setSelectedTestPhoto(null);
+      setError('');
+    } catch (photoError) {
+      setError(photoError instanceof Error ? photoError.message : 'Não foi possível remover a foto do teste.');
+    }
+  }
+
+  async function removeTestResult() {
+    if (!recipe) return;
+    try {
+      await removeTestedRecipe(recipe.id);
+      setTestedRecipe(null);
+      setTestPhotoSource(null);
+      setSelectedTestPhoto(null);
+      setKitchenModal(null);
+      setFeedbackMessage('Registro de teste removido.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível remover o registro.');
+    }
+  }
+
+  async function submitPrivateNote() {
+    if (!recipe) return;
+    try {
+      const result = await savePrivateRecipeNote(recipe.id, privateNote);
+      setPrivateNote(result.note);
+      setKitchenModal(null);
+      setFeedbackMessage(result.note ? 'Nota privada salva.' : 'Nota privada removida.');
+      setFeedbackVisible(true);
+      setError('');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Não foi possível salvar a nota privada.');
+    }
+  }
+
   function openRatingForm() {
     if (!user) {
       router.push('/login');
@@ -236,6 +433,7 @@ export default function RecipeDetailScreen() {
           <View style={styles.content}>
             <Text style={styles.title}>{recipe.title}</Text>
             <Text style={styles.meta}>Por {recipe.author} • Dificuldade {recipe.difficulty}</Text>
+            {recipe.originalRecipeId ? <Text style={styles.offlineNotice}>Versão adaptada de outra receita da comunidade.</Text> : null}
             {recipe.offlineCopy ? <Text style={styles.offlineNotice}>Cópia offline: fotos, áudio, vídeos e interações precisam de internet.</Text> : null}
             {restrictionMatches.length > 0
               ? <Text style={styles.restrictionNotice}>Atenção: esta receita contém ingrediente(s) marcados no seu perfil ({restrictionMatches.join(', ')}). Confira rótulos e possíveis contaminações.</Text>
@@ -247,6 +445,24 @@ export default function RecipeDetailScreen() {
               <View style={styles.statItem}><AppIcon name="shopping-basket" size={16} color="#756F65" /><Text style={styles.stat}>{recipe.servings} porções</Text></View>
               <View style={styles.statItem}><AppIcon name="star" size={16} color="#DCA52A" /><Text style={styles.stat}>{averageRating} ({recipe.ratingCount})</Text></View>
             </View>
+            <View style={styles.nutritionCard}>
+              <Text style={styles.nutritionTitle}>Estimativa nutricional por porção · TACO</Text>
+              {nutrition && nutrition.matchedIngredients > 0 ? (
+                <>
+                  <Text style={styles.nutritionValues}>{nutrition.kcal} kcal · {nutrition.protein} g proteínas · {nutrition.carbs} g carboidratos · {nutrition.fat} g gorduras</Text>
+                  {nutrition.matchedIngredients < nutrition.totalIngredients
+                    ? <Text style={styles.nutritionDisclaimer}>Cálculo parcial: {nutrition.matchedIngredients} de {nutrition.totalIngredients} ingredientes reconhecidos.</Text>
+                    : null}
+                </>
+              ) : <Text style={styles.nutritionDisclaimer}>Sem estimativa: selecione descritores da TACO e informe as quantidades em gramas ou kg.</Text>}
+              {nutrition?.unmatchedIngredients.length
+                ? <Text style={styles.nutritionDisclaimer}>
+                  Pendências: {nutrition.unmatchedIngredients.map(({ name, reason }) =>
+                    `${name} (${reason === 'not-in-taco' ? 'selecione um descritor TACO' : 'use g ou kg'})`).join('; ')}.
+                </Text>
+                : null}
+              <Text style={styles.nutritionDisclaimer}>Fonte: TACO, 4ª edição (NEPA/Unicamp, 2011), por 100 g. Medidas caseiras e itens sem correspondência única não entram no cálculo.</Text>
+            </View>
             <View style={styles.tabs}>
               {([['ingredients', 'Ingredientes'], ['steps', 'Passos'], ['comments', 'Comentários']] as const).map(([value, label]) => (
                 <Pressable key={value} onPress={() => setTab(value)} style={[styles.tab, tab === value && styles.activeTab]}>
@@ -256,6 +472,7 @@ export default function RecipeDetailScreen() {
             </View>
             {tab === 'ingredients' && <Ingredients
               ingredients={recipe.ingredients}
+              region={region}
               addingAll={addingAllIngredients}
               onAddAll={() => void addAllIngredients()}
               onSubstitute={(ingredient) => void openSubstitutions(ingredient)}
@@ -269,7 +486,12 @@ export default function RecipeDetailScreen() {
                   .catch((actionError: unknown) => setError(actionError instanceof Error ? actionError.message : 'Não foi possível adicionar o ingrediente.'));
               }}
             />}
-            {tab === 'steps' && <Steps steps={recipe.steps} media={recipe.media} />}
+            {tab === 'steps' && <>
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/preparation/[id]', params: { id: recipe.id } })} style={styles.preparationButton}>
+                <Text style={styles.preparationButtonText}>Abrir modo de preparo guiado</Text>
+              </Pressable>
+              <Steps steps={recipe.steps} media={recipe.media} />
+            </>}
             {tab === 'comments' && <>
               <Reviews reviews={recipe.reviews} userId={user?.id} onDelete={() => void removeMyRating()} />
               <Comments
@@ -286,8 +508,36 @@ export default function RecipeDetailScreen() {
             {user ? <Pressable onPress={() => openReport('recipe')}><Text style={styles.reportLink}>Denunciar receita</Text></Pressable> : null}
             {user ? (
               <View style={styles.bottomActions}>{!isRecipeAuthor ? <Pressable style={styles.rateButton} onPress={openRatingForm}><Text style={styles.actionText}>{recipe.userReview ? 'Editar avaliação' : 'Avaliar'}</Text></Pressable> : null}<Pressable style={styles.saveButton} onPress={() => setSaveModalVisible(true)}><Text style={styles.saveText}>{isSaved ? 'Salva' : 'Salvar'}</Text></Pressable></View>
-            ) : <Pressable style={styles.saveButton} onPress={() => router.push('/login')}><Text style={styles.saveText}>Entre para avaliar ou salvar receitas</Text></Pressable>}
+            ) : (
+              <View style={styles.guestActions}>
+                <Pressable style={[styles.saveButton, styles.guestSaveButton]} onPress={() => router.push('/login')}>
+                  <Text style={styles.saveText}>Entre para avaliar ou salvar receitas</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void handleShare()} style={styles.kitchenButton}>
+                  <Text style={styles.kitchenButtonText}>Compartilhar receita</Text>
+                </Pressable>
+              </View>
+            )}
             {user ? <Pressable accessibilityRole="button" disabled={savingOffline} style={styles.offlineButton} onPress={() => void toggleOfflineSave()}><Text style={styles.actionText}>{savingOffline ? 'Salvando...' : isOfflineSaved ? 'Remover acesso offline' : 'Salvar para acesso offline'}</Text></Pressable> : null}
+            {user ? (
+              <View style={styles.kitchenActions}>
+                <Pressable accessibilityRole="button" disabled={cloning} onPress={() => void handleClone()} style={styles.kitchenButton}><Text style={styles.kitchenButtonText}>{cloning ? 'Clonando receita...' : 'Clonar receita para minha coleção'}</Text></Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void handleShare()} style={styles.kitchenButton}><Text style={styles.kitchenButtonText}>Compartilhar receita</Text></Pressable>
+              </View>
+            ) : null}
+            {user ? (
+              <View style={styles.kitchenActions}>
+                <Pressable style={[styles.kitchenButton, wished && styles.kitchenButtonActive]} onPress={() => void toggleWishlist()}>
+                  <Text style={[styles.kitchenButtonText, wished && styles.kitchenButtonTextActive]}>{wished ? 'Na lista de desejos' : 'Adicionar à lista de desejos'}</Text>
+                </Pressable>
+                <Pressable style={[styles.kitchenButton, testedRecipe && styles.kitchenButtonActive]} onPress={() => setKitchenModal('test')}>
+                  <Text style={[styles.kitchenButtonText, testedRecipe && styles.kitchenButtonTextActive]}>{testedRecipe ? `Já testei · ${testedRecipe.testedAt}` : 'Marcar como já testei'}</Text>
+                </Pressable>
+                <Pressable style={[styles.kitchenButton, privateNote && styles.kitchenButtonActive]} onPress={() => setKitchenModal('note')}>
+                  <Text style={[styles.kitchenButtonText, privateNote && styles.kitchenButtonTextActive]}>{privateNote ? 'Editar nota privada' : 'Adicionar nota privada'}</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -336,13 +586,55 @@ export default function RecipeDetailScreen() {
           <Pressable style={styles.cancelButton} onPress={() => setSubstitutionVisible(false)}><Text style={styles.actionText}>Fechar</Text></Pressable>
         </View></View>
       </Modal>
+      {user ? <Modal visible={kitchenModal !== null} transparent animationType="slide" onRequestClose={() => setKitchenModal(null)}>
+        <View style={styles.modalBackdrop}><View style={styles.reportModal}>
+          {kitchenModal === 'test' ? (
+            <>
+              <Text style={styles.modalTitleSave}>Como foi o teste?</Text>
+              <Text style={styles.modalLabel}>DATA</Text>
+              <TextInput value={testedAt} onChangeText={setTestedAt} placeholder="AAAA-MM-DD" placeholderTextColor="#99928A" style={styles.reportInput} />
+              <Text style={styles.modalLabel}>RESULTADO</Text>
+              <View style={styles.reasonList}>
+                <Pressable style={styles.reasonRow} onPress={() => setSatisfied(true)}><View style={[styles.radio, satisfied && styles.radioSelected]} /><Text style={styles.reasonText}>Resultado satisfatório</Text></Pressable>
+                <Pressable style={styles.reasonRow} onPress={() => setSatisfied(false)}><View style={[styles.radio, !satisfied && styles.radioSelected]} /><Text style={styles.reasonText}>Precisa de ajustes</Text></Pressable>
+              </View>
+              <Text style={styles.modalLabel}>FOTO DO RESULTADO (PRIVADA)</Text>
+              {selectedTestPhoto
+                ? <Image source={{ uri: selectedTestPhoto.uri }} style={styles.testPhotoPreview} />
+                : currentTestPhotoSource ? <Image source={currentTestPhotoSource} style={styles.testPhotoPreview} /> : null}
+              <View style={styles.testPhotoActions}>
+                <Pressable accessibilityRole="button" style={styles.photoButton} onPress={() => void chooseTestPhoto()}>
+                  <Text style={styles.photoButtonText}>{selectedTestPhoto || testedRecipe?.photoUrl ? 'Escolher outra foto' : 'Adicionar foto'}</Text>
+                </Pressable>
+                {selectedTestPhoto ? <Pressable accessibilityRole="button" style={styles.photoRemoveButton} onPress={() => setSelectedTestPhoto(null)}><Text style={styles.photoRemoveText}>Desfazer</Text></Pressable> : null}
+                {!selectedTestPhoto && testedRecipe?.photoUrl ? <Pressable accessibilityRole="button" style={styles.photoRemoveButton} onPress={() => void deleteTestPhoto()}><Text style={styles.photoRemoveText}>Remover foto</Text></Pressable> : null}
+              </View>
+              <View style={styles.modalActions}>
+                {testedRecipe ? <Pressable style={styles.cancelButton} onPress={() => void removeTestResult()}><Text style={styles.actionText}>Remover</Text></Pressable> : null}
+                <Pressable style={styles.saveButton} onPress={() => void submitTestResult()}><Text style={styles.saveText}>Salvar</Text></Pressable>
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.modalTitleSave}>Nota privada</Text>
+              <Text style={styles.ratingHint}>Visível somente para você.</Text>
+              <TextInput value={privateNote} onChangeText={setPrivateNote} multiline maxLength={2000} placeholder="Adaptações, lembretes ou ajustes..." placeholderTextColor="#99928A" style={styles.reviewInput} />
+              <View style={styles.modalActions}>
+                <Pressable style={styles.cancelButton} onPress={() => setKitchenModal(null)}><Text style={styles.actionText}>Cancelar</Text></Pressable>
+                <Pressable style={styles.saveButton} onPress={() => void submitPrivateNote()}><Text style={styles.saveText}>Salvar</Text></Pressable>
+              </View>
+            </>
+          )}
+        </View></View>
+      </Modal> : null}
       {feedbackVisible && <Pressable style={styles.feedbackToast} onPress={() => setFeedbackVisible(false)}><AppIcon name="check" size={18} color="#FCFAF5" /><Text style={styles.feedbackText}>{feedbackMessage}</Text></Pressable>}
     </View>
   );
 }
 
-function Ingredients({ ingredients, addingAll, onAdd, onAddAll, onSubstitute }: {
+function Ingredients({ ingredients, region, addingAll, onAdd, onAddAll, onSubstitute }: {
   ingredients: Recipe['ingredients'];
+  region: ReturnType<typeof useAppState>['region'];
   addingAll: boolean;
   onAdd: (name: string, quantity: string) => void;
   onAddAll: () => void;
@@ -353,15 +645,36 @@ function Ingredients({ ingredients, addingAll, onAdd, onAddAll, onSubstitute }: 
       <Pressable accessibilityRole="button" disabled={addingAll} onPress={onAddAll} style={[styles.addAllButton, addingAll && styles.disabledButton]}>
         <Text style={styles.addAllText}>{addingAll ? 'Adicionando ingredientes...' : 'Adicionar todos à lista de compras'}</Text>
       </Pressable>
-      {ingredients.map((ingredient, index) => (
-        <View key={`${ingredient.name}-${index}`} style={styles.ingredientRow}>
-          <Text style={styles.ingredient}>{ingredient.quantity ? `${ingredient.quantity} ` : ''}{ingredient.name}</Text>
+      <Text style={styles.seasonality}>
+        {region
+          ? `Região selecionada: ${region}. A base cobre 21 fruteiras amazônicas (Norte) e hortaliças como tomate, cenoura, batata e abóbora. As janelas de hortaliças são estimativas de plantio + ciclo; ingredientes sem fonte aparecem como "Sem dado".`
+          : 'Informe sua região no perfil para consultar a safra.'}
+      </Text>
+      {ingredients.map((ingredient, index) => {
+        const status = getSeasonalStatus(ingredient.name, region);
+        return (
+          <View key={`${ingredient.name}-${index}`} style={styles.ingredientRow}>
+          <View style={styles.ingredientCopy}>
+            <Text style={styles.ingredient}>{ingredient.quantity ? `${ingredient.quantity} ` : ''}{ingredient.name}</Text>
+            <Text style={[styles.seasonality, (status === 'off-season' || status === 'estimated-off-season') && styles.seasonalityOffSeason]}>
+              {status === 'in-season'
+                ? `Colheita publicada · ${region}`
+                : status === 'off-season'
+                  ? `Fora da janela publicada · ${region}`
+                  : status === 'estimated-in-season'
+                    ? `Janela estimada de colheita · ${region}`
+                    : status === 'estimated-off-season'
+                      ? `Fora da janela estimada · ${region}`
+                      : 'Sem dado de safra para este ingrediente'}
+            </Text>
+          </View>
           <View style={styles.ingredientActions}>
             <Pressable accessibilityRole="button" onPress={() => onAdd(ingredient.name, ingredient.quantity)}><AppIcon name="list-plus" size={17} color="#C9704D" /><Text style={styles.addToList}>LISTA</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={() => onSubstitute(ingredient.name)}><Text style={styles.substituteAction}>TROCAR</Text></Pressable>
           </View>
         </View>
-      ))}
+        );
+      })}
     </View>
   );
 }

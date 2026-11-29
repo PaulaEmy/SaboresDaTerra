@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS pending_registrations (
 CREATE TABLE IF NOT EXISTS recipes (
   id CHAR(36) NOT NULL PRIMARY KEY,
   user_id CHAR(36) NOT NULL,
+  original_recipe_id CHAR(36) NULL,
   title VARCHAR(140) NOT NULL,
   description TEXT NOT NULL,
   prep_time_minutes SMALLINT UNSIGNED NOT NULL,
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS recipes (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_recipes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipes_original FOREIGN KEY (original_recipe_id) REFERENCES recipes(id) ON DELETE SET NULL,
   INDEX idx_recipes_user_created (user_id, created_at)
 );
 
@@ -164,3 +166,80 @@ CREATE TABLE IF NOT EXISTS user_preferred_tags (
   PRIMARY KEY (user_id, tag),
   CONSTRAINT fk_user_preferred_tags_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS recipe_test_results (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  tested_at DATE NOT NULL,
+  satisfied BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_test_results_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_test_results_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_recipe_test_results_user (user_id, tested_at)
+);
+
+CREATE TABLE IF NOT EXISTS recipe_test_photos (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_test_photos_test FOREIGN KEY (recipe_id, user_id)
+    REFERENCES recipe_test_results(recipe_id, user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_preferred_regions (
+  user_id CHAR(36) NOT NULL PRIMARY KEY,
+  region ENUM('Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul') NOT NULL,
+  CONSTRAINT fk_user_preferred_regions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS recipe_wishlist (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_wishlist_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_wishlist_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_recipe_wishlist_user (user_id, created_at)
+);
+
+CREATE TABLE IF NOT EXISTS recipe_private_notes (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  note VARCHAR(2000) NOT NULL DEFAULT '',
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_private_notes_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_private_notes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS recipe_activity (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  action ENUM('view', 'edit', 'clone') NOT NULL,
+  occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_recipe_activity_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_activity_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_recipe_activity_user_time (user_id, occurred_at),
+  INDEX idx_recipe_activity_recipe_action (recipe_id, action)
+);
+
+SET @has_original_recipe_id = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = 'sabores_da_terra'
+    AND TABLE_NAME = 'recipes'
+    AND COLUMN_NAME = 'original_recipe_id'
+);
+SET @add_original_recipe_id_sql = IF(
+  @has_original_recipe_id = 0,
+  'ALTER TABLE recipes ADD COLUMN original_recipe_id CHAR(36) NULL AFTER user_id',
+  'SELECT 1'
+);
+PREPARE add_original_recipe_id_statement FROM @add_original_recipe_id_sql;
+EXECUTE add_original_recipe_id_statement;
+DEALLOCATE PREPARE add_original_recipe_id_statement;
