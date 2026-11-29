@@ -50,7 +50,7 @@ Cada receita pode possuir:
 - Categorias.
 - Tags.
 - Fotos.
-- Vídeos curtos.
+- Vídeos curtos de até 30 segundos.
 - Áudio narrado.
 - Dicas e truques.
 - Informações nutricionais.
@@ -69,7 +69,9 @@ O usuário também pode:
 - Marcar receitas como "já testei".
 - Registrar experiências e observações.
 - Criar um diário de cozinha.
+- Anexar fotos privadas aos registros de receitas testadas.
 - Criar uma lista de receitas que deseja experimentar.
+- Importar receitas de arquivos JSON ou CSV (até 25 por arquivo).
 
 ### 🔎 Busca e filtros
 
@@ -182,12 +184,16 @@ O sistema poderá recomendar receitas com base em:
 ### 📌 Regras de negócio implementadas
 
 - Visitantes podem consultar receitas, mas precisam entrar ou criar uma conta para cadastrar conteúdo, salvar itens, comentar, avaliar ou alterar listas e preferências.
-- As categorias alimentares (Vegano, Vegetariano, Sem glúten, Sem lactose e Low Carb) são as mesmas no perfil, no cadastro de receitas e na busca. A busca combina nome/ingrediente, dieta, tempo, dificuldade e tag; restrições do perfil não ocultam resultados da busca.
-- Ingredientes restritos são excluídos das recomendações e geram um aviso na página da receita. Isso não substitui a leitura de rótulos nem garante proteção contra alergênicos ou contaminação cruzada.
+- As categorias alimentares (Vegano, Vegetariano, Sem glúten, Sem lactose e Low Carb) são as mesmas no perfil, no cadastro de receitas e na busca. A busca combina nome/ingrediente, dieta, tempo, dificuldade e tags; quando autenticado, aplica também as tags preferidas e exclui receitas com ingredientes ocultos no perfil.
+- Ingredientes restritos são excluídos das recomendações e da busca autenticada, além de gerar um aviso na página da receita. Isso não substitui a leitura de rótulos nem garante proteção contra alergênicos ou contaminação cruzada.
 - As substituições incluem sugestões de um catálogo curado e uma alternativa opcional informada pelo autor para cada ingrediente da receita. São apenas sugestões: não modificam a receita original e podem alterar sabor ou textura.
 - Uma avaliação contém nota de 1 a 5 e comentário opcional. O autor pode editar ou excluir a própria avaliação; comentários da comunidade continuam sendo uma interação separada.
 - Receitas salvas para acesso offline guardam localmente ingredientes, quantidades, passos e avaliações. Mídia e ações que alteram dados ainda precisam de conexão; o conteúdo salvo é atualizado ao reconectar.
-- As sugestões notificadas são locais e diárias, às 10h, no aplicativo Android/iOS. Ao abrir o app com conexão, o agendamento acompanha as preferências e restrições atuais. Notificações push enviadas por um servidor não estão configuradas.
+- Notificações foram removidas porque o recebimento não funcionava de forma confiável no Expo Go. O temporizador do modo de preparo continua disponível enquanto a tela está aberta e avisa localmente; ele não envia um aviso em segundo plano.
+- O modo de preparo exibe uma etapa por vez e oferece um temporizador de 1 a 180 minutos.
+- O resumo nutricional usa valores por 100 g da TACO, 4ª edição revisada e ampliada (NEPA/Unicamp, 2011). No cadastro, a busca sugere descritores oficiais para selecionar correspondências exatas; a receita continua aceitando itens fora da TACO, que são apontados como pendências em vez de receber valores inventados. O cálculo aceita quantidades em gramas ou quilogramas (inclusive decimais com vírgula); medidas caseiras sem conversão confiável não são estimadas. Fonte: [TACO (PDF oficial)](https://nepa.unicamp.br/wp-content/uploads/sites/27/2023/10/taco_4_edicao_ampliada_e_revisada.pdf); a publicação permite reprodução com citação da fonte.
+- A sazonalidade usa os meses de colheita publicados pela [Embrapa Amazônia Oriental para 21 fruteiras da Amazônia](https://www.infoteca.cnptia.embrapa.br/infoteca/handle/doc/1122621), com referência às condições de Belém/PA e variação local possível de 1–2 meses. Para hortaliças da [tabela regional de plantio da Embrapa](https://www.embrapa.br/documents/1355126/2502095/tabela+de+informacoes+para+o+plantio.docx+%281%29.pdf/66c01c27-30bf-8de4-9691-0dd365746d3f), o app deriva uma janela estimada combinando meses de plantio por macrorregião e dias até a colheita; a interface identifica essas janelas como estimativas, não como colheitas diretamente observadas. A cobertura não inclui todos os alimentos: a tela da receita informa exemplos reconhecidos, e nomes plurais como “tomates” também são comparados. Ingredientes sem fonte continuam sem indicação. Oferta de CEASA/CEAGESP não é tratada como safra agrícola.
+- O perfil disponibiliza templates de exemplo JSON e CSV para baixar no navegador ou compartilhar/salvar no celular. A importação aceita cabeçalhos `title`, `description`, `prepTimeMinutes`, `servings`, `difficulty`, `ingredients`, `tags` e `steps`; ingredientes, tags e passos são listas JSON. São aceitas até 25 receitas por arquivo; imagens e outras mídias não são importadas.
 
 ### 📱 Experiência mobile
 

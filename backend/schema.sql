@@ -179,6 +179,24 @@ CREATE TABLE IF NOT EXISTS recipe_test_results (
   INDEX idx_recipe_test_results_user (user_id, tested_at)
 );
 
+CREATE TABLE IF NOT EXISTS recipe_test_photos (
+  recipe_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (recipe_id, user_id),
+  CONSTRAINT fk_recipe_test_photos_test FOREIGN KEY (recipe_id, user_id)
+    REFERENCES recipe_test_results(recipe_id, user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_preferred_regions (
+  user_id CHAR(36) NOT NULL PRIMARY KEY,
+  region ENUM('Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul') NOT NULL,
+  CONSTRAINT fk_user_preferred_regions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS recipe_wishlist (
   recipe_id CHAR(36) NOT NULL,
   user_id CHAR(36) NOT NULL,

@@ -1,0 +1,38 @@
+import { StyleSheet } from 'react-native';
+
+import { Colors, Fonts } from '@/constants/theme';
+
+export const preparationStyles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#1E3829' },
+  safeArea: { flex: 1, width: '100%', maxWidth: 900, alignSelf: 'center', paddingHorizontal: 22 },
+  header: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  backButton: { width: 46, height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  headerCopy: { flex: 1 },
+  eyebrow: { color: '#E8B08F', fontFamily: Fonts.sans, fontSize: 11, fontWeight: '700', letterSpacing: 1.4 },
+  recipeTitle: { color: Colors.cream, fontFamily: Fonts.serif, fontSize: 21, marginTop: 4 },
+  content: { flex: 1, justifyContent: 'center', paddingBottom: 22, gap: 18 },
+  progressLabel: { color: '#E8B08F', fontFamily: Fonts.sans, fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
+  progressTrack: { height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#E8B08F' },
+  stepCard: { minHeight: 220, borderRadius: 28, padding: 24, backgroundColor: '#FCFAF5', justifyContent: 'center' },
+  stepNumber: { color: '#C9704D', fontFamily: Fonts.serif, fontSize: 23, fontStyle: 'italic', marginBottom: 14 },
+  stepText: { color: '#1E3829', fontFamily: Fonts.sans, fontSize: 27, lineHeight: 38, fontWeight: '600' },
+  timerCard: { borderRadius: 24, padding: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', gap: 12 },
+  timerLabel: { color: 'rgba(252,250,245,0.72)', fontFamily: Fonts.sans, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+  timerDisplay: { color: Colors.cream, fontFamily: Fonts.serif, fontSize: 54, fontVariant: ['tabular-nums'] },
+  timerInputRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  timerInput: { minWidth: 88, height: 58, borderRadius: 16, backgroundColor: Colors.cream, color: '#1E3829', fontFamily: Fonts.sans, fontSize: 26, fontWeight: '700', textAlign: 'center' },
+  timerUnit: { color: Colors.cream, fontFamily: Fonts.sans, fontSize: 16 },
+  timerActions: { width: '100%', flexDirection: 'row', gap: 10 },
+  timerPrimary: { flex: 1, minHeight: 50, borderRadius: 16, backgroundColor: '#C9704D', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  timerPrimaryText: { color: Colors.cream, fontFamily: Fonts.sans, fontSize: 15, fontWeight: '700' },
+  timerSecondary: { minWidth: 82, minHeight: 50, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  timerSecondaryText: { color: Colors.cream, fontFamily: Fonts.sans, fontSize: 14, fontWeight: '700' },
+  timerHint: { color: 'rgba(252,250,245,0.65)', fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  message: { color: '#FFD4BE', fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 12 },
+  navigation: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  navButton: { flex: 1, minHeight: 54, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  nextButton: { backgroundColor: '#FCFAF5' },
+  navText: { color: '#1E3829', fontFamily: Fonts.sans, fontSize: 14, fontWeight: '700' },
+  disabledButton: { opacity: 0.4 },
+});

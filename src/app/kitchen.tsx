@@ -1,18 +1,20 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppBottomNav } from '@/components/app-bottom-nav';
 import { AppIcon } from '@/components/app-icon';
 import { useAppState } from '@/components/app-state';
-import { getKitchenState, getRecipe, type Recipe, type TestedRecipe } from '@/services/auth-api';
+import { getAuthenticatedMediaSource, getKitchenState, getRecipe, type Recipe, type TestedRecipe } from '@/services/auth-api';
 import { appStyles } from '@/styles/app.styles';
+
+type KitchenTestedRecipe = Recipe & { test: TestedRecipe; photoSource?: { uri: string; headers: Record<string, string> } };
 
 export default function KitchenScreen() {
   const { user } = useAppState();
   const [wishlist, setWishlist] = useState<Recipe[]>([]);
-  const [tested, setTested] = useState<(Recipe & { test: TestedRecipe })[]>([]);
+  const [tested, setTested] = useState<KitchenTestedRecipe[]>([]);
   const [privateNotes, setPrivateNotes] = useState<{ recipeId: string; note: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -26,14 +28,17 @@ export default function KitchenScreen() {
       .then(async (state) => {
         const [wishlistRecipes, testedRecipes] = await Promise.all([
           Promise.all(state.wishlistRecipeIds.map((recipeId) => getRecipe(recipeId, user.id).catch(() => null))),
-          Promise.all(state.testedRecipes.map(async (test) => {
-            const recipe = await getRecipe(test.recipeId, user.id).catch(() => null);
-            return recipe ? { ...recipe, test } : null;
+          Promise.all(state.testedRecipes.map(async (test): Promise<KitchenTestedRecipe | null> => {
+            const [recipe, photoSource] = await Promise.all([
+              getRecipe(test.recipeId, user.id).catch(() => null),
+              test.photoUrl ? getAuthenticatedMediaSource(test.photoUrl).catch(() => null) : Promise.resolve(null),
+            ]);
+            return recipe ? { ...recipe, test, photoSource: photoSource ?? undefined } : null;
           })),
         ]);
         if (!active) return;
         setWishlist(wishlistRecipes.filter((recipe): recipe is Recipe => Boolean(recipe)));
-        setTested(testedRecipes.filter((recipe): recipe is Recipe & { test: TestedRecipe } => Boolean(recipe)));
+        setTested(testedRecipes.filter((recipe): recipe is KitchenTestedRecipe => recipe !== null));
         setPrivateNotes(state.privateNotes);
         setError('');
       })
@@ -103,7 +108,7 @@ export default function KitchenScreen() {
                 <Text style={appStyles.kitchenSectionCount}>{tested.length} {tested.length === 1 ? 'teste' : 'testes'}</Text>
               </View>
               {tested.map((recipe) => (
-                <KitchenRecipeCard key={recipe.id} icon="check" title={recipe.title} meta={`${recipe.test.testedAt} · ${recipe.test.satisfied ? 'Ficou uma delícia' : 'Quero ajustar'}`} onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })} />
+                <KitchenRecipeCard key={recipe.id} icon="check" title={recipe.title} meta={`${recipe.test.testedAt} · ${recipe.test.satisfied ? 'Ficou uma delícia' : 'Quero ajustar'}`} photoSource={recipe.photoSource} onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })} />
               ))}
               {tested.length === 0 && !loading ? (
                 <KitchenEmpty title="Suas experiências ficam aqui" description="Marque uma receita como testada para registrar como ela ficou." onPress={() => router.push('/search')} />
@@ -149,10 +154,12 @@ function KitchenBenefit({ icon, title, description }: { icon: 'bookmark' | 'chec
   );
 }
 
-function KitchenRecipeCard({ icon, title, meta, onPress }: { icon: 'bookmark' | 'check' | 'user'; title: string; meta: string; onPress: () => void }) {
+function KitchenRecipeCard({ icon, title, meta, photoSource, onPress }: { icon: 'bookmark' | 'check' | 'user'; title: string; meta: string; photoSource?: { uri: string; headers: Record<string, string> }; onPress: () => void }) {
   return (
     <Pressable style={appStyles.kitchenRecipeCard} onPress={onPress}>
-      <View style={appStyles.kitchenRecipeIcon}><AppIcon name={icon} size={19} color="#28551D" /></View>
+      {photoSource
+        ? <Image accessibilityLabel="Foto privada do resultado do teste" source={photoSource} style={appStyles.kitchenRecipeImage} />
+        : <View style={appStyles.kitchenRecipeIcon}><AppIcon name={icon} size={19} color="#28551D" /></View>}
       <View style={appStyles.kitchenRecipeCopy}>
         <Text style={appStyles.kitchenRecipeTitle}>{title}</Text>
         <Text style={appStyles.kitchenRecipeMeta} numberOfLines={2}>{meta}</Text>

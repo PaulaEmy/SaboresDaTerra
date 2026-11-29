@@ -1,10 +1,8 @@
-import { router, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
 import { Platform, Text, View } from 'react-native';
 
 import { AppStateProvider, useAppState } from '@/components/app-state';
-import { addRecipeNotificationListener, getLastRecipeNotification } from '@/services/recipe-notifications';
 
 export default function RootLayout() {
   return (
@@ -17,15 +15,6 @@ export default function RootLayout() {
 
 function AppNavigator() {
   const { isOnline } = useAppState();
-
-  useEffect(() => {
-    const openRecipe = (recipeId: string) => router.push({ pathname: '/recipe/[id]', params: { id: recipeId } });
-    const subscription = addRecipeNotificationListener(openRecipe);
-    getLastRecipeNotification()
-      .then((recipeId) => { if (recipeId) openRecipe(recipeId); })
-      .catch((error: unknown) => console.error('Não foi possível abrir a notificação recebida.', error));
-    return () => subscription.remove();
-  }, []);
 
   return (
     <View style={{ flex: 1 }}>

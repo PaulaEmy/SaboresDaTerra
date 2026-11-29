@@ -385,6 +385,7 @@ export const appStyles = StyleSheet.create({
   kitchenStatLabel: { color: '#77796F', fontFamily: Fonts.sans, fontSize: 11, fontWeight: '600', marginTop: 2 },
   kitchenRecipeCard: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 14, marginBottom: 10, borderRadius: 22, backgroundColor: '#FFFEFB', borderWidth: 1, borderColor: '#EAE5DA' },
   kitchenRecipeIcon: { width: 47, height: 47, borderRadius: 17, backgroundColor: '#EDF1E8', alignItems: 'center', justifyContent: 'center' },
+  kitchenRecipeImage: { width: 52, height: 52, borderRadius: 16, backgroundColor: '#EAE5D8' },
   kitchenRecipeCopy: { flex: 1, gap: 4 },
   kitchenRecipeTitle: { color: '#222720', fontFamily: Fonts.serif, fontSize: 18 },
   kitchenRecipeMeta: { color: '#77796F', fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17 },
