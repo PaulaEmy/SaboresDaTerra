@@ -139,7 +139,7 @@ export default function AppHomeScreen() {
                   onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })}>
                   <View style={appStyles.smallImage}>
                     {recipe.imageUrl
-                      ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.smallPhoto} />
+                      ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.smallPhoto} description={`Imagem da receita: ${recipe.title}`} />
                       : <AppIcon name="chef-hat" size={34} color="#AAA391" />}
                   </View>
                   <Text style={appStyles.smallTitle}>{recipe.title}</Text>
@@ -169,7 +169,7 @@ export default function AppHomeScreen() {
                 onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })}>
                 <View style={appStyles.featureImage}>
                   {recipe.imageUrl
-                    ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.featurePhoto} iconSize={42} />
+                    ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.featurePhoto} iconSize={42} description={`Imagem em destaque da receita: ${recipe.title}`} />
                     : <AppIcon name="chef-hat" size={42} color="#AAA391" />}
                   <View style={appStyles.seasonBadge}>
                     <Text style={appStyles.seasonText}>DA ESTAÇÃO</Text>
@@ -225,7 +225,7 @@ export default function AppHomeScreen() {
                 onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })}>
                 <View style={appStyles.smallImage}>
                   {recipe.imageUrl
-                    ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.smallPhoto} />
+                    ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.smallPhoto} description={`Imagem da receita: ${recipe.title}`} />
                     : <AppIcon name="chef-hat" size={30} color="#AAA391" />}
                 </View>
                 <Text style={appStyles.smallTitle}>{recipe.title}</Text>

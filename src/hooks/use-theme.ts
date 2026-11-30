@@ -5,6 +5,7 @@
 
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useAppPreferences } from '@/services/app-preferences';
 
 export function useTheme() {
   const scheme = useColorScheme();

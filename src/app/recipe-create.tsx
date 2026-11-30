@@ -1,6 +1,7 @@
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import { Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -14,6 +15,18 @@ import { userRecipesStyles as styles } from '@/styles/user-recipes.styles';
 
 const difficultyOptions: UserRecipe['difficulty'][] = ['Fácil', 'Médio', 'Difícil'];
 const suggestedTags = dietaryTags;
+
+async function readRecipeDraft(key: string) {
+  return Platform.OS === 'web' ? localStorage.getItem(key) : SecureStore.getItemAsync(key);
+}
+async function writeRecipeDraft(key: string, value: string) {
+  if (Platform.OS === 'web') localStorage.setItem(key, value);
+  else await SecureStore.setItemAsync(key, value);
+}
+async function deleteRecipeDraft(key: string) {
+  if (Platform.OS === 'web') localStorage.removeItem(key);
+  else await SecureStore.deleteItemAsync(key);
+}
 
 export default function CreateRecipeScreen() {
   const { user, authLoading } = useAppState();
@@ -36,6 +49,9 @@ export default function CreateRecipeScreen() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [loadingRecipe, setLoadingRecipe] = useState(Boolean(editId));
+  const [draftLoaded, setDraftLoaded] = useState(Boolean(editId));
+  const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null);
+  const draftKey = `recipe-draft:${user?.id ?? 'guest'}:${editId ?? 'new'}`;
 
   useEffect(() => {
     if (!editId || authLoading || !user) return;
@@ -67,6 +83,45 @@ export default function CreateRecipeScreen() {
       });
     return () => { active = false; };
   }, [authLoading, editId, user]);
+
+  useEffect(() => {
+    if (editId || authLoading || !user) return;
+    let active = true;
+    readRecipeDraft(draftKey)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const draft = JSON.parse(raw) as Partial<{
+          title: string; description: string; prepTime: string; servings: string;
+          difficulty: UserRecipe['difficulty']; ingredients: RecipeInput['ingredients'];
+          tags: string[]; steps: string[];
+        }>;
+        setTitle(draft.title ?? '');
+        setDescription(draft.description ?? '');
+        setPrepTime(draft.prepTime ?? '');
+        setServings(draft.servings ?? '');
+        setDifficulty(draft.difficulty ?? '');
+        setIngredients(draft.ingredients ?? [{ name: '', quantity: '', substituteName: '', substituteQuantity: '' }]);
+        setTags(draft.tags ?? []);
+        setSteps(draft.steps ?? ['']);
+        setDraftSavedAt(new Date());
+      })
+      .catch(() => setError('Não foi possível recuperar o rascunho salvo.'))
+      .finally(() => { if (active) setDraftLoaded(true); });
+    return () => { active = false; };
+  }, [authLoading, draftKey, editId, user]);
+
+  useEffect(() => {
+    if (!draftLoaded || authLoading || !user || editId) return;
+    const hasContent = Boolean(title.trim() || description.trim() || ingredients.some((item) => item.name.trim()) || steps.some((step) => step.trim()));
+    if (!hasContent) return;
+    const timeout = setTimeout(() => {
+      const draft = { title, description, prepTime, servings, difficulty, ingredients, tags, steps, savedAt: new Date().toISOString() };
+      writeRecipeDraft(draftKey, JSON.stringify(draft))
+        .then(() => setDraftSavedAt(new Date()))
+        .catch(() => setError('Não foi possível salvar automaticamente o rascunho.'));
+    }, 700);
+    return () => clearTimeout(timeout);
+  }, [authLoading, draftLoaded, draftKey, editId, user, title, description, prepTime, servings, difficulty, ingredients, tags, steps]);
 
   async function toggleAudioRecording() {
     setError('');
@@ -213,6 +268,7 @@ export default function CreateRecipeScreen() {
           video: video ?? undefined,
         });
       }
+      if (!editId) await deleteRecipeDraft(draftKey).catch(() => undefined);
       router.replace('/my-recipes');
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : 'Não foi possível salvar a receita.');
@@ -224,6 +280,7 @@ export default function CreateRecipeScreen() {
   return (
     <AuthScreen>
       <AuthHeader title={editId ? 'Editar receita' : 'Nova receita'} />
+      {!editId && user ? <Text accessibilityLiveRegion="polite" style={styles.emptyText}>{draftSavedAt ? `Rascunho salvo automaticamente às ${draftSavedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : 'As alterações serão salvas automaticamente como rascunho neste dispositivo.'}</Text> : null}
       {authLoading ? <Text style={styles.emptyText}>Verificando sua sessão...</Text> : !user ? (
         <View style={styles.form}>
           <Text style={styles.description}>Entre ou crie uma conta para cadastrar e editar receitas.</Text>

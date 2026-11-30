@@ -3,14 +3,21 @@ import { StatusBar } from 'expo-status-bar';
 import { Platform, Text, View } from 'react-native';
 
 import { AppStateProvider, useAppState } from '@/components/app-state';
+import { AppPreferencesProvider, useAppPreferences } from '@/services/app-preferences';
 
 export default function RootLayout() {
   return (
-    <AppStateProvider>
-      <StatusBar style="dark" />
-      <AppNavigator />
-    </AppStateProvider>
+    <AppPreferencesProvider>
+      <AppStateProvider>
+        <RootContent />
+      </AppStateProvider>
+    </AppPreferencesProvider>
   );
+}
+
+function RootContent() {
+  const { resolvedScheme } = useAppPreferences();
+  return <><StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} /><AppNavigator /></>;
 }
 
 function AppNavigator() {

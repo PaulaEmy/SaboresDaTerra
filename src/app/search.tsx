@@ -97,7 +97,7 @@ export default function SearchScreen() {
           {filteredRecipes.map((recipe) => (
             <Pressable key={recipe.id} style={[appStyles.smallCard, { width: '100%', marginBottom: 16 }]} onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })}>
               <View style={appStyles.smallImage}>
-                {recipe.imageUrl ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.smallPhoto} /> : <AppIcon name="chef-hat" size={30} color="#AAA391" />}
+                {recipe.imageUrl ? <RecipeImage uri={getRecipeMediaUrl(recipe.imageUrl)} style={appStyles.smallPhoto} description={`Imagem da receita: ${recipe.title}`} /> : <AppIcon name="chef-hat" size={30} color="#AAA391" />}
               </View>
               <Text style={appStyles.smallTitle}>{recipe.title}</Text>
               <Text style={appStyles.featureMeta}>{recipe.prepTimeMinutes} min • Dificuldade {recipe.difficulty}</Text>
