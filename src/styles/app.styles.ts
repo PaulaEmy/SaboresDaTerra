@@ -1,8 +1,12 @@
 import { StyleSheet } from 'react-native';
+import type { useTheme } from '@/hooks/use-theme';
+
+type AppTheme = ReturnType<typeof useTheme>;
 
 import { Colors, Fonts } from '@/constants/theme';
 
 export const appStyles = StyleSheet.create({
+  
   screen: {
     flex: 1,
     backgroundColor: Colors.cream,
@@ -393,3 +397,112 @@ export const appStyles = StyleSheet.create({
   kitchenEmptyTitle: { color: '#343A32', fontFamily: Fonts.sans, fontSize: 14, fontWeight: '700', textAlign: 'center' },
   kitchenEmptyText: { color: '#77796F', fontFamily: Fonts.sans, fontSize: 13, lineHeight: 19, textAlign: 'center' },
 });
+
+export function createHomeThemeStyles(theme: AppTheme) {
+  return StyleSheet.create({
+    screen: {
+      backgroundColor: theme.background,
+    },
+    hero: {
+      backgroundColor: theme.highContrast
+        ? '#174A24'
+        : theme.backgroundElement,
+    },
+    brandLabel: {
+      color: theme.highContrast ? '#FFFFFF' : theme.textSecondary,
+    },
+    greeting: {
+      color: theme.highContrast ? '#FFFFFF' : theme.textSecondary,
+    },
+    userName: {
+      color: theme.highContrast ? '#FFFFFF' : theme.text,
+    },
+    heroSubtitle: {
+      color: theme.highContrast ? '#FFFFFF' : theme.textSecondary,
+    },
+    profileButton: {
+      backgroundColor: theme.highContrast ? '#174A24' : theme.backgroundSelected,
+      borderColor: theme.border,
+    },
+    visitorCard: {
+      backgroundColor: theme.backgroundElement,
+      borderColor: theme.border,
+    },
+    visitorIcon: {
+      backgroundColor: theme.background,
+    },
+    visitorTitle: {
+      color: theme.text,
+    },
+    visitorDescription: {
+      color: theme.textSecondary,
+    },
+    visitorAction: {
+      backgroundColor: theme.primary,
+    },
+    searchBar: {
+      backgroundColor: theme.backgroundElement,
+      borderColor: theme.border,
+    },
+    searchPlaceholder: {
+      color: theme.textSecondary,
+    },
+    searchInput: {
+      color: theme.text,
+    },
+    shoppingButton: {
+      backgroundColor: theme.backgroundElement,
+    },
+    shoppingIconWrap: {
+      backgroundColor: theme.primary,
+    },
+    shoppingLabel: {
+      color: theme.text,
+    },
+    shoppingCaption: {
+      color: theme.textSecondary,
+    },
+    sectionTitle: {
+      color: theme.text,
+    },
+    seeAll: {
+      color: theme.primary,
+    },
+    smallCard: {
+      backgroundColor: theme.backgroundElement,
+      borderColor: theme.border,
+    },
+    smallImage: {
+      backgroundColor: theme.backgroundSelected,
+    },
+    smallTitle: {
+      color: theme.text,
+    },
+    featureImage: {
+      backgroundColor: theme.backgroundSelected,
+    },
+    seasonBadge: {
+      backgroundColor: theme.backgroundElement,
+      borderColor: theme.border,
+      borderWidth: theme.highContrast ? 1 : 0,
+    },
+    seasonText: {
+      color: theme.text,
+    },
+    featureMeta: {
+      color: theme.textSecondary,
+    },
+    rating: {
+      color: theme.text,
+    },
+    emptyState: {
+      color: theme.textSecondary,
+    },
+    carouselArrow: {
+      backgroundColor: theme.primary,
+    },
+    carouselArrowDisabled: {
+      backgroundColor: theme.backgroundSelected,
+    },
+  });
+}

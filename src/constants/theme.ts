@@ -1,7 +1,3 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
 
 import '@/global.css';
 
@@ -12,6 +8,7 @@ export const Colors = {
   cream: '#FCFAF5',
   clay: '#C9704D',
   muted: '#8A8A8A',
+
   light: {
     text: '#20251F',
     background: '#FAF8F1',
@@ -19,6 +16,7 @@ export const Colors = {
     backgroundSelected: '#DDE7D8',
     textSecondary: '#6F766D',
   },
+
   dark: {
     text: '#F6F4ED',
     background: '#17231B',
@@ -26,27 +24,51 @@ export const Colors = {
     backgroundSelected: '#334538',
     textSecondary: '#C1C9BF',
   },
+
+  // Alto contraste no tema claro
+  highContrast: {
+    text: '#000000',
+    background: '#FFFFFF',
+    backgroundElement: '#FFFFFF',
+    backgroundSelected: '#E6F0E8',
+    textSecondary: '#202020',
+    primary: '#174A24',
+    border: '#000000',
+    buttonText: '#FFFFFF',
+  },
+
+  // Alto contraste no tema escuro
+  highContrastDark: {
+    text: '#FFFFFF',
+    background: '#000000',
+    backgroundElement: '#1A1A1A',
+    backgroundSelected: '#263D2D',
+    textSecondary: '#E0E0E0',
+    primary: '#8FCB79',
+    border: '#8FCB79',
+    buttonText: '#000000',
+  },
 } as const;
 
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export type ThemeColor =
+  keyof typeof Colors.light &
+  keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
+
   default: {
     sans: 'normal',
     serif: 'serif',
     rounded: 'normal',
     mono: 'monospace',
   },
+
   web: {
     sans: 'var(--font-display)',
     serif: 'var(--font-serif)',
@@ -65,5 +87,7 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+export const BottomTabInset =
+  Platform.select({ ios: 50, android: 80 }) ?? 0;
+
 export const MaxContentWidth = 800;

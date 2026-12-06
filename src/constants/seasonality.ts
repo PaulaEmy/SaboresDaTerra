@@ -50,6 +50,41 @@ const verifiedHarvestCalendar: HarvestRecord[] = [
   { names: ['uxi'], monthsByRegion: { Norte: [1, 2] }, sourceType: 'verified' },
 ];
 
+
+const additionalFruits: HarvestRecord[] = [
+  { names: ['abacate'], monthsByRegion: { Norte: [1, 2, 3, 4, 5, 6], Nordeste: [1, 2, 3, 4, 5, 6], 'Centro-Oeste': [1, 2, 3, 4, 5, 6], Sudeste: [1, 2, 3, 4, 5, 6], Sul: [1, 2, 3, 4, 5, 6] }, sourceType: 'estimated' },
+  { names: ['abacaxi'], monthsByRegion: { Norte: [1, 3, 9, 10, 11, 12], Nordeste: [1, 3, 9, 10, 11, 12], 'Centro-Oeste': [1, 3, 9, 10, 11, 12], Sudeste: [1, 3, 9, 10, 11, 12], Sul: [1, 3, 9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['acerola'], monthsByRegion: { Norte: [9, 10, 11, 12], Nordeste: [9, 10, 11, 12], 'Centro-Oeste': [9, 10, 11, 12], Sudeste: [9, 10, 11, 12], Sul: [9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['ameixa'], monthsByRegion: { Norte: [2, 9, 10, 11, 12], Nordeste: [2, 9, 10, 11, 12], 'Centro-Oeste': [2, 9, 10, 11, 12], Sudeste: [2, 9, 10, 11, 12], Sul: [2, 9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['amora'], monthsByRegion: { Norte: [9, 10, 11, 12], Nordeste: [9, 10, 11, 12], 'Centro-Oeste': [9, 10, 11, 12], Sudeste: [9, 10, 11, 12], Sul: [9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['banana', 'banana nanica', 'banana prata', 'banana maçã'], monthsByRegion: { Norte: Array.from({ length: 12 }, (_, i) => i + 1), Nordeste: Array.from({ length: 12 }, (_, i) => i + 1), 'Centro-Oeste': Array.from({ length: 12 }, (_, i) => i + 1), Sudeste: Array.from({ length: 12 }, (_, i) => i + 1), Sul: Array.from({ length: 12 }, (_, i) => i + 1) }, sourceType: 'estimated' },
+  { names: ['caju'], monthsByRegion: { Norte: [8, 9, 10, 11], Nordeste: [8, 9, 10, 11], 'Centro-Oeste': [8, 9, 10, 11], Sudeste: [8, 9, 10, 11], Sul: [8, 9, 10, 11] }, sourceType: 'estimated' },
+  { names: ['caqui'], monthsByRegion: { Norte: [2, 3, 4, 5], Nordeste: [2, 3, 4, 5], 'Centro-Oeste': [2, 3, 4, 5], Sudeste: [2, 3, 4, 5], Sul: [2, 3, 4, 5] }, sourceType: 'estimated' },
+  { names: ['figo'], monthsByRegion: { Norte: [1, 2, 3, 12], Nordeste: [1, 2, 3, 12], 'Centro-Oeste': [1, 2, 3, 12], Sudeste: [1, 2, 3, 12], Sul: [1, 2, 3, 12] }, sourceType: 'estimated' },
+  { names: ['framboesa'], monthsByRegion: { Norte: [9, 10, 11, 12], Nordeste: [9, 10, 11, 12], 'Centro-Oeste': [9, 10, 11, 12], Sudeste: [9, 10, 11, 12], Sul: [9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['goiaba'], monthsByRegion: { Norte: [1, 2, 3, 4], Nordeste: [1, 2, 3, 4], 'Centro-Oeste': [1, 2, 3, 4], Sudeste: [1, 2, 3, 4], Sul: [1, 2, 3, 4] }, sourceType: 'estimated' },
+  { names: ['jabuticaba'], monthsByRegion: { Norte: [9, 10, 11], Nordeste: [9, 10, 11], 'Centro-Oeste': [9, 10, 11], Sudeste: [9, 10, 11], Sul: [9, 10, 11] }, sourceType: 'estimated' },
+  { names: ['jaca'], monthsByRegion: { Norte: [2, 3, 4, 11], Nordeste: [2, 3, 4, 11], 'Centro-Oeste': [2, 3, 4, 11], Sudeste: [2, 3, 4, 11], Sul: [2, 3, 4, 11] }, sourceType: 'estimated' },
+  { names: ['kiwi'], monthsByRegion: { Norte: [4, 5, 6, 7, 8, 12], Nordeste: [4, 5, 6, 7, 8, 12], 'Centro-Oeste': [4, 5, 6, 7, 8, 12], Sudeste: [4, 5, 6, 7, 8, 12], Sul: [4, 5, 6, 7, 8, 12] }, sourceType: 'estimated' },
+  { names: ['laranja'], monthsByRegion: { Norte: Array.from({ length: 12 }, (_, i) => i + 1), Nordeste: Array.from({ length: 12 }, (_, i) => i + 1), 'Centro-Oeste': Array.from({ length: 12 }, (_, i) => i + 1), Sudeste: Array.from({ length: 12 }, (_, i) => i + 1), Sul: Array.from({ length: 12 }, (_, i) => i + 1) }, sourceType: 'estimated' },
+  { names: ['limão', 'limao', 'limão tahiti'], monthsByRegion: { Norte: [1, 3, 12], Nordeste: [1, 3, 12], 'Centro-Oeste': [1, 3, 12], Sudeste: [1, 3, 12], Sul: [1, 3, 12] }, sourceType: 'estimated' },
+  { names: ['maçã', 'maca'], monthsByRegion: { Norte: [2, 3, 4, 9, 10, 11, 12], Nordeste: [2, 3, 4, 9, 10, 11, 12], 'Centro-Oeste': [2, 3, 4, 9, 10, 11, 12], Sudeste: [2, 3, 4, 9, 10, 11, 12], Sul: [2, 3, 4, 9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['mamão', 'mamao', 'mamão formosa', 'mamão papaia'], monthsByRegion: { Norte: [1, 3, 4, 8, 9, 10, 11, 12], Nordeste: [1, 3, 4, 8, 9, 10, 11, 12], 'Centro-Oeste': [1, 3, 4, 8, 9, 10, 11, 12], Sudeste: [1, 3, 4, 8, 9, 10, 11, 12], Sul: [1, 3, 4, 8, 9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['manga'], monthsByRegion: { Norte: [1, 10, 11, 12], Nordeste: [1, 10, 11, 12], 'Centro-Oeste': [1, 10, 11, 12], Sudeste: [1, 10, 11, 12], Sul: [1, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['maracujá', 'maracuja'], monthsByRegion: { Norte: [1, 3, 5, 6, 11, 12], Nordeste: [1, 3, 5, 6, 11, 12], 'Centro-Oeste': [1, 3, 5, 6, 11, 12], Sudeste: [1, 3, 5, 6, 11, 12], Sul: [1, 3, 5, 6, 11, 12] }, sourceType: 'estimated' },
+  { names: ['melancia'], monthsByRegion: { Norte: [1, 2, 3, 11, 12], Nordeste: [1, 2, 3, 11, 12], 'Centro-Oeste': [1, 2, 3, 11, 12], Sudeste: [1, 2, 3, 11, 12], Sul: [1, 2, 3, 11, 12] }, sourceType: 'estimated' },
+  { names: ['nectarina'], monthsByRegion: { Norte: [3, 9, 10, 11, 12], Nordeste: [3, 9, 10, 11, 12], 'Centro-Oeste': [3, 9, 10, 11, 12], Sudeste: [3, 9, 10, 11, 12], Sul: [3, 9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['pera'], monthsByRegion: { Norte: [2, 3, 4, 5, 12], Nordeste: [2, 3, 4, 5, 12], 'Centro-Oeste': [2, 3, 4, 5, 12], Sudeste: [2, 3, 4, 5, 12], Sul: [2, 3, 4, 5, 12] }, sourceType: 'estimated' },
+  { names: ['pêssego', 'pessego'], monthsByRegion: { Norte: [2, 3, 4, 11, 12], Nordeste: [2, 3, 4, 11, 12], 'Centro-Oeste': [2, 3, 4, 11, 12], Sudeste: [2, 3, 4, 11, 12], Sul: [2, 3, 4, 11, 12] }, sourceType: 'estimated' },
+  { names: ['pinha', 'fruta-do-conde', 'fruta do conde'], monthsByRegion: { Norte: [2, 3, 4], Nordeste: [2, 3, 4], 'Centro-Oeste': [2, 3, 4], Sudeste: [2, 3, 4], Sul: [2, 3, 4] }, sourceType: 'estimated' },
+  { names: ['romã', 'roma'], monthsByRegion: { Norte: [9, 10, 11, 12], Nordeste: [9, 10, 11, 12], 'Centro-Oeste': [9, 10, 11, 12], Sudeste: [9, 10, 11, 12], Sul: [9, 10, 11, 12] }, sourceType: 'estimated' },
+  { names: ['seriguela', 'siriguela'], monthsByRegion: { Norte: [2, 3, 4], Nordeste: [2, 3, 4], 'Centro-Oeste': [2, 3, 4], Sudeste: [2, 3, 4], Sul: [2, 3, 4] }, sourceType: 'estimated' },
+  { names: ['tamarindo'], monthsByRegion: { Norte: [9, 10, 11], Nordeste: [9, 10, 11], 'Centro-Oeste': [9, 10, 11], Sudeste: [9, 10, 11], Sul: [9, 10, 11] }, sourceType: 'estimated' },
+  { names: ['tangerina', 'mexerica', 'bergamota', 'ponkan'], monthsByRegion: { Norte: [4, 5, 6, 7, 8, 9, 10, 11], Nordeste: [4, 5, 6, 7, 8, 9, 10, 11], 'Centro-Oeste': [4, 5, 6, 7, 8, 9, 10, 11], Sudeste: [4, 5, 6, 7, 8, 9, 10, 11], Sul: [4, 5, 6, 7, 8, 9, 10, 11] }, sourceType: 'estimated' },
+  { names: ['uva'], monthsByRegion: { Norte: [1, 2, 3, 4, 9, 10, 11, 12], Nordeste: [1, 2, 3, 4, 9, 10, 11, 12], 'Centro-Oeste': [1, 2, 3, 4, 9, 10, 11, 12], Sudeste: [1, 2, 3, 4, 9, 10, 11, 12], Sul: [1, 2, 3, 4, 9, 10, 11, 12] }, sourceType: 'estimated' },
+];
+
+
 const regionalPlantingCalendar: PlantingCalendarRecord[] = [
   { names: ['abóbora'], plantingByRegion: { Sul: 'out/fev', Sudeste: 'set/mar', Nordeste: 'mar/out', 'Centro-Oeste': 'ano todo', Norte: 'abr/ago' }, daysToHarvest: [90, 120] },
   { names: ['abobrinha'], plantingByRegion: { Sul: 'set/mai', Sudeste: 'ago/mai', Nordeste: 'mar/out', 'Centro-Oeste': 'ano todo', Norte: 'abr/ago' }, daysToHarvest: [45, 60] },
@@ -94,6 +129,207 @@ const regionalPlantingCalendar: PlantingCalendarRecord[] = [
   { names: ['salsa'], plantingByRegion: { Sul: 'mar/set', Sudeste: 'mar/set', Nordeste: 'mar/ago', 'Centro-Oeste': 'mar/ago' }, daysToHarvest: [60, 70] },
   { names: ['taioba'], plantingByRegion: { Sul: 'set/nov', Sudeste: 'set/nov', Nordeste: 'ano todo', 'Centro-Oeste': 'set/fev', Norte: 'ano todo' }, daysToHarvest: [70, 100] },
   { names: ['tomate', 'tomate de mesa'], plantingByRegion: { Sul: 'ano todo', Sudeste: 'ano todo', Nordeste: 'ano todo', 'Centro-Oeste': 'ano todo', Norte: 'ano todo' }, daysToHarvest: [100, 120] },
+  {
+    names: ['alcachofra'],
+    plantingByRegion: {
+      Sul: 'fev/mar',
+      Sudeste: 'fev/mar',
+    },
+    daysToHarvest: [180, 200],
+  },
+  {
+    names: ['alho-porro', 'alho porro'],
+    plantingByRegion: {
+      Sul: 'mar/jun',
+      Sudeste: 'mar/jun',
+      Nordeste: 'mai/jun',
+      'Centro-Oeste': 'abr/jun',
+    },
+    daysToHarvest: [90, 120],
+  },
+  {
+    names: ['alface de inverno'],
+    plantingByRegion: {
+      Sul: 'fev/out',
+      Sudeste: 'fev/jul',
+      Nordeste: 'mar/set',
+      'Centro-Oeste': 'mar/set',
+      Norte: 'mar/jul',
+    },
+    daysToHarvest: [60, 80],
+  },
+  {
+    names: ['alface de verão', 'alface de verao'],
+    plantingByRegion: {
+      Sul: 'ano todo',
+      Sudeste: 'ano todo',
+      Nordeste: 'ano todo',
+      'Centro-Oeste': 'ano todo',
+      Norte: 'ano todo',
+    },
+    daysToHarvest: [50, 70],
+  },
+  {
+    names: ['brócolis de inverno', 'brocolis de inverno'],
+    plantingByRegion: {
+      Sul: 'fev/set',
+      Sudeste: 'fev/jul',
+      'Centro-Oeste': 'fev/mai',
+    },
+    daysToHarvest: [90, 100],
+  },
+  {
+    names: ['brócolis de verão', 'brocolis de verao'],
+    plantingByRegion: {
+      Sul: 'out/dez',
+      Sudeste: 'set/jan',
+      Nordeste: 'out/fev',
+      'Centro-Oeste': 'out/jan',
+      Norte: 'abr/jul',
+    },
+    daysToHarvest: [80, 100],
+  },
+  {
+    names: ['couve-chinesa', 'couve chinesa'],
+    plantingByRegion: {
+      Sul: 'ano todo',
+      Sudeste: 'ano todo',
+      Nordeste: 'mar/mai',
+      'Centro-Oeste': 'mar/mai',
+    },
+    daysToHarvest: [60, 70],
+  },
+  {
+    names: ['ervilha torta'],
+    plantingByRegion: {
+      Sul: 'mar/set',
+      Sudeste: 'abr/ago',
+      Nordeste: 'mai/jul',
+      'Centro-Oeste': 'mai/jul',
+      Norte: 'mai/jul',
+    },
+    daysToHarvest: [70, 100],
+  },
+  {
+    names: ['mandioquinha-salsa', 'mandioquinha salsa'],
+    plantingByRegion: {
+      Sul: 'abr/mai',
+      Sudeste: 'abr/mai',
+      'Centro-Oeste': 'abr/mai',
+    },
+    daysToHarvest: [300, 360],
+  },
+  {
+    names: ['melão', 'melao'],
+    plantingByRegion: {
+      Sudeste: 'set/fev',
+      Nordeste: 'mar/set',
+      'Centro-Oeste': 'set/dez',
+      Norte: 'abr/ago',
+    },
+    daysToHarvest: [80, 120],
+  },
+  {
+    names: ['nabo'],
+    plantingByRegion: {
+      Sul: 'abr/mai',
+      Sudeste: 'jan/ago',
+      Nordeste: 'fev/jul',
+      'Centro-Oeste': 'fev/jul',
+      Norte: 'abr/jul',
+    },
+    daysToHarvest: [50, 60],
+  },
+  {
+    names: ['taro'],
+    plantingByRegion: {
+      Sul: 'set/out',
+      Sudeste: 'dez/jan',
+      Nordeste: 'ano todo',
+      'Centro-Oeste': 'set/out',
+      Norte: 'dez/jan',
+    },
+    daysToHarvest: [150, 180],
+  },
+  {
+    names: ['tomate indústria', 'tomate industria'],
+    plantingByRegion: {
+      Sul: 'set/fev',
+      Sudeste: 'ano todo',
+      Nordeste: 'ano todo',
+      'Centro-Oeste': 'ano todo',
+      Norte: 'mar/jul',
+    },
+    daysToHarvest: [100, 120],
+  },
+
+  // Cenoura: variedades de inverno e verão
+  {
+    names: ['cenoura de inverno'],
+    plantingByRegion: {
+      Sul: 'fev/ago',
+      Sudeste: 'mar/jul',
+      'Centro-Oeste': 'abr/jul',
+    },
+    daysToHarvest: [90, 110],
+  },
+  {
+    names: ['cenoura de verão', 'cenoura de verao'],
+    plantingByRegion: {
+      Sul: 'nov/jan',
+      Sudeste: 'out/mar',
+      Nordeste: 'out/mar',
+      'Centro-Oeste': 'out/mar',
+      Norte: 'out/mar',
+    },
+    daysToHarvest: [85, 100],
+  },
+
+  // Repolho: variedades de inverno e verão
+  {
+    names: ['repolho de inverno'],
+    plantingByRegion: {
+      Sul: 'fev/set',
+      Sudeste: 'fev/jul',
+      Nordeste: 'fev/jul',
+      'Centro-Oeste': 'fev/jul',
+    },
+    daysToHarvest: [90, 110],
+  },
+  {
+    names: ['repolho de verão', 'repolho de verao'],
+    plantingByRegion: {
+      Sul: 'nov/jan',
+      Sudeste: 'out/fev',
+      Nordeste: 'ano todo',
+      'Centro-Oeste': 'out/fev',
+      Norte: 'mar/set',
+    },
+    daysToHarvest: [90, 110],
+  },
+
+  // Couve-flor: variedades de inverno e verão
+  {
+    names: ['couve-flor de inverno', 'couve flor de inverno'],
+    plantingByRegion: {
+      Sul: 'fev/jun',
+      Sudeste: 'fev/abr',
+      Nordeste: 'fev/jul',
+      'Centro-Oeste': 'fev/jul',
+    },
+    daysToHarvest: [100, 110],
+  },
+  {
+    names: ['couve-flor de verão', 'couve flor de verao'],
+    plantingByRegion: {
+      Sul: 'dez/jan',
+      Sudeste: 'out/fev',
+      Nordeste: 'nov/dez',
+      'Centro-Oeste': 'out/jan',
+      Norte: 'nov/fev',
+    },
+    daysToHarvest: [90, 100],
+  },
 ];
 
 const monthNumbers: Record<string, number> = {
@@ -147,7 +383,10 @@ export function getSeasonalStatus(
   const verifiedMonths = verifiedRecord?.monthsByRegion[region];
   if (verifiedMonths) return verifiedMonths.includes(month) ? 'in-season' : 'off-season';
 
-  const estimatedRecord = findBestMatch(estimatedHarvestCalendar, normalizedIngredient);
+  const estimatedRecord = findBestMatch(
+  [...additionalFruits, ...estimatedHarvestCalendar],
+  normalizedIngredient,
+);
   const estimatedMonths = estimatedRecord?.monthsByRegion[region];
   if (!estimatedMonths) return 'unknown';
   return estimatedMonths.includes(month) ? 'estimated-in-season' : 'estimated-off-season';
